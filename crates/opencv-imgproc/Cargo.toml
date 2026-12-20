@@ -1,0 +1,13 @@
+[package]
+name = "opencv-imgproc"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Image processing: color conversion, filtering, geometry, morphology, thresholding, contours and Hough transforms"
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+opencv-core.workspace = true
