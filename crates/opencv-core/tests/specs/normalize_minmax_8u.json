@@ -1,0 +1,13 @@
+{
+  "module": "core",
+  "function": "normalize",
+  "dtype": "CV_8U",
+  "rows": 1,
+  "cols": 4,
+  "src1": [0, 32, 64, 128],
+  "alpha": 255.0,
+  "beta": 0.0,
+  "norm_type": 32,
+  "dtype_code": -1,
+  "golden": "golden/normalize_minmax_8u.json"
+}

@@ -56,11 +56,42 @@ struct Spec {
     /// shape-changing ops such as `transpose`.
     #[serde(default)]
     dst_cols: usize,
+    /// Reduction dimension for `reduce` (0 = collapse rows, 1 = collapse cols).
+    #[serde(default)]
+    dim: i32,
+    /// Reduction operation for `reduce` (REDUCE_SUM/AVG/MAX/MIN/SUM2).
+    #[serde(default)]
+    reduce_type: i32,
+    /// Destination depth code for `reduce` / `normalize` (`< 0` = same as source).
+    #[serde(default = "default_neg1")]
+    dtype_code: i32,
+    /// Norm type for `normalize` (NORM_MINMAX=32, NORM_L1=2, NORM_L2=4, NORM_INF=1).
+    #[serde(default = "default_l2")]
+    norm_type: i32,
     golden: String,
+}
+
+fn default_neg1() -> i32 {
+    -1
+}
+
+fn default_l2() -> i32 {
+    4
 }
 
 fn default_true() -> bool {
     true
+}
+
+fn norm_type_of(v: i32) -> opencv_core::NormType {
+    match v {
+        1 => opencv_core::NormType::NormInf,
+        2 => opencv_core::NormType::NormL1,
+        4 => opencv_core::NormType::NormL2,
+        5 => opencv_core::NormType::NormL2Sqr,
+        32 => opencv_core::NormType::NormMinMax,
+        other => panic!("unsupported norm type {other}"),
+    }
 }
 
 fn depth_of(dtype: &str) -> Depth {
@@ -73,6 +104,24 @@ fn depth_of(dtype: &str) -> Depth {
         "CV_32F" => Depth::CV_32F,
         "CV_64F" => Depth::CV_64F,
         other => panic!("unsupported dtype `{other}`"),
+    }
+}
+
+fn dtype_of_code(code: i32, fallback: &str) -> String {
+    if code < 0 {
+        fallback.to_string()
+    } else {
+        match code & 7 {
+            0 => "CV_8U",
+            1 => "CV_8S",
+            2 => "CV_16U",
+            3 => "CV_16S",
+            4 => "CV_32S",
+            5 => "CV_32F",
+            6 => "CV_64F",
+            _ => panic!("invalid depth code {code}"),
+        }
+        .to_string()
     }
 }
 
@@ -166,8 +215,11 @@ fn run_convert_to(spec: &Spec) -> Mat {
         .expect("convert_to failed")
 }
 
-/// The dtype of the produced matrix (convert_to may change depth).
+/// The dtype of the produced matrix (convert_to / reduce / normalize may change depth).
 fn out_dtype(spec: &Spec) -> String {
+    if spec.function == "reduce" || spec.function == "normalize" {
+        return dtype_of_code(spec.dtype_code, &spec.dtype);
+    }
     if spec.dst_dtype.is_empty() {
         spec.dtype.clone()
     } else {
@@ -177,10 +229,12 @@ fn out_dtype(spec: &Spec) -> String {
 
 fn compare(spec: &Spec, out: &Mat, golden: &[f64]) {
     let dtype = out_dtype(spec);
-    let ocols = if spec.dst_cols == 0 {
-        spec.cols
-    } else {
+    let ocols = if spec.dst_cols != 0 {
         spec.dst_cols
+    } else if spec.function == "reduce" && spec.dim == 1 {
+        1
+    } else {
+        spec.cols
     };
     match dtype.as_str() {
         "CV_8U" => {
@@ -287,6 +341,20 @@ fn golden_matches() {
                     .1
             }),
             "solve" => run_solve(&spec),
+            "reduce" => run_unary(&spec, |a| {
+                opencv_core::reduce(a, spec.dim, spec.reduce_type, spec.dtype_code)
+                    .expect("reduce failed")
+            }),
+            "normalize" => run_unary(&spec, |a| {
+                opencv_core::normalize(
+                    a,
+                    spec.alpha,
+                    spec.beta,
+                    norm_type_of(spec.norm_type),
+                    spec.dtype_code,
+                )
+                .expect("normalize failed")
+            }),
             other => panic!("unsupported function `{other}`"),
         };
 
@@ -295,16 +363,25 @@ fn golden_matches() {
             .join(&spec.golden);
         let golden_text = fs::read_to_string(&golden_path).expect("read golden");
         let golden: Vec<f64> = serde_json::from_str(&golden_text).expect("parse golden");
-        // `solve` shrinks to `rows × rhs_cols`; everything else keeps `src1`'s element count.
-        let expected_len = if spec.function == "solve" {
-            spec.rows
-                * (if spec.rhs_cols == 0 {
+        // `solve` shrinks to `rows × rhs_cols`; `reduce` shrinks to a single row or column;
+        // everything else keeps `src1`'s element count.
+        let expected_len = match spec.function.as_str() {
+            "solve" => {
+                spec.rows
+                    * (if spec.rhs_cols == 0 {
+                        spec.cols
+                    } else {
+                        spec.rhs_cols
+                    })
+            }
+            "reduce" => {
+                if spec.dim == 0 {
                     spec.cols
                 } else {
-                    spec.rhs_cols
-                })
-        } else {
-            spec.src1.len()
+                    spec.rows
+                }
+            }
+            _ => spec.src1.len(),
         };
         assert_eq!(golden.len(), expected_len, "golden length mismatch");
 

@@ -1,0 +1,12 @@
+{
+  "module": "core",
+  "function": "reduce",
+  "dtype": "CV_32F",
+  "rows": 2,
+  "cols": 3,
+  "src1": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+  "dim": 0,
+  "reduce_type": 0,
+  "dtype_code": -1,
+  "golden": "golden/reduce_sum_32f.json"
+}

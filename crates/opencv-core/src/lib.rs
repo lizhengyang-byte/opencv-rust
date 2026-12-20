@@ -37,9 +37,13 @@ pub use lapack::{
     DECOMP_SVD,
 };
 pub use mathfuncs::{cart_to_polar, exp, log, magnitude, phase, polar_to_cart, pow, sqrt};
-pub use matrixops::{complete_symm, set_identity, trace, transpose};
+pub use matrixops::{
+    complete_symm, reduce, set_identity, trace, transpose, REDUCE_AVG, REDUCE_MAX, REDUCE_MIN,
+    REDUCE_SUM, REDUCE_SUM2,
+};
 pub use stat::{
-    count_non_zero, mean, mean_std_dev, min_max, min_max_loc, norm, sum, MinMaxLoc, NormType,
+    count_non_zero, mean, mean_std_dev, min_max_idx, min_max_loc, norm, normalize, sum, MinMaxLoc,
+    NormType,
 };
 
 /// The anchored OpenCV version (D-005).

@@ -6,11 +6,12 @@
 //! integer sums are exact and floating-point sums match within the P1 tolerance.
 
 use crate::cv_assert;
-use crate::error::CvResult;
-use crate::mat::Mat;
+use crate::error::{CvError, CvResult};
+use crate::mat::{Depth, Mat};
 use crate::types::{Point, Scalar};
 
-/// Norm type, corresponding to OpenCV `NormTypes` (the four vector norms implemented here).
+/// Norm type, corresponding to OpenCV `NormTypes`. `NormMinMax` is the range-normalization
+/// flag used by [`normalize`] rather than a vector norm (see `NORM_MINMAX = 32`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(i32)]
 pub enum NormType {
@@ -18,6 +19,7 @@ pub enum NormType {
     NormL1 = 2,
     NormL2 = 4,
     NormL2Sqr = 5,
+    NormMinMax = 32,
 }
 
 /// Result of `min_max_loc` on a single-channel matrix.
@@ -110,34 +112,37 @@ pub fn min_max_loc(src: &Mat) -> CvResult<MinMaxLoc> {
     })
 }
 
-/// Per-channel minimum and maximum values, corresponding to `cv::minMaxIdx` on a
-/// multi-channel array (no locations). Requires `cn <= 4`.
-pub fn min_max(src: &Mat) -> CvResult<(Scalar, Scalar)> {
-    cv_assert!(src.channels() <= 4);
-    let cn = src.channels();
+/// Global minimum and maximum values, corresponding to `cv::minMaxIdx` (no locations).
+///
+/// Multi-channel arrays are flattened (all scalar elements participate in a single global
+/// minimum/maximum), matching `minMaxIdx`'s `NAryMatIterator` plane iteration. Returns
+/// `(min, max)`; an empty array yields `(0.0, 0.0)` exactly like the C++ side.
+pub fn min_max_idx(src: &Mat) -> CvResult<(f64, f64)> {
     if src.empty() {
-        return Ok((Scalar::default(), Scalar::default()));
+        return Ok((0.0, 0.0));
     }
-    let mut mins = [f64::INFINITY; 4];
-    let mut maxs = [f64::NEG_INFINITY; 4];
+    let mut mn = f64::INFINITY;
+    let mut mx = f64::NEG_INFINITY;
     for r in 0..src.rows() {
         for c in 0..src.cols() {
-            for ch in 0..cn {
+            for ch in 0..src.channels() {
                 let v = src.read_f64(r, c, ch);
-                mins[ch as usize] = mins[ch as usize].min(v);
-                maxs[ch as usize] = maxs[ch as usize].max(v);
+                if v < mn {
+                    mn = v;
+                }
+                if v > mx {
+                    mx = v;
+                }
             }
         }
     }
-    Ok((
-        Scalar::new(mins[0], mins[1], mins[2], mins[3]),
-        Scalar::new(maxs[0], maxs[1], maxs[2], maxs[3]),
-    ))
+    Ok((mn, mx))
 }
 
 /// Vector norm over all scalar elements, corresponding to `cv::norm`. For multi-channel
 /// arrays the norm is computed over the flattened `rows * cols * channels` values.
 pub fn norm(src: &Mat, norm_type: NormType) -> CvResult<f64> {
+    cv_assert!(norm_type != NormType::NormMinMax);
     let mut acc = 0.0f64;
     let mut max_abs = 0.0f64;
     for r in 0..src.rows() {
@@ -148,6 +153,7 @@ pub fn norm(src: &Mat, norm_type: NormType) -> CvResult<f64> {
                     NormType::NormInf => max_abs = max_abs.max(v.abs()),
                     NormType::NormL1 => acc += v.abs(),
                     NormType::NormL2 | NormType::NormL2Sqr => acc += v * v,
+                    NormType::NormMinMax => unreachable!("guarded above"),
                 }
             }
         }
@@ -157,7 +163,68 @@ pub fn norm(src: &Mat, norm_type: NormType) -> CvResult<f64> {
         NormType::NormL1 => acc,
         NormType::NormL2 => acc.sqrt(),
         NormType::NormL2Sqr => acc,
+        NormType::NormMinMax => unreachable!("guarded above"),
     })
+}
+
+/// Normalize the value range or norm of an array, corresponding to `cv::normalize`.
+///
+/// * [`NormType::NormMinMax`]: maps the global `[min, max]` range to `[alpha, beta]` —
+///   `dst = saturate(scale * src + shift)` with `scale = (b - a)/(max - min)`,
+///   `shift = a - min * scale` (`a`/`b` are `min(alpha, beta)` / `max(alpha, beta)`).
+/// * [`NormType::NormL1`] / [`NormType::NormL2`] / [`NormType::NormInf`]: scales so the norm
+///   equals `alpha` — `dst = saturate((alpha / norm) * src)` (`beta` is ignored).
+///
+/// `rtype < 0` keeps the source depth; otherwise `rtype & 7` selects the destination depth.
+/// The MINMAX branch reproduces OpenCV's `float` pre-rounding of `scale`/`shift` when the
+/// destination is `CV_32F`.
+pub fn normalize(
+    src: &Mat,
+    alpha: f64,
+    beta: f64,
+    norm_type: NormType,
+    rtype: i32,
+) -> CvResult<Mat> {
+    cv_assert!(src.depth() != Depth::CV_16F);
+    let sdepth = src.depth();
+    let ddepth = if rtype < 0 {
+        sdepth
+    } else {
+        Depth::from_i32(rtype & 7)
+            .ok_or_else(|| CvError::bad_arg(format!("invalid dtype {rtype}")))?
+    };
+
+    let (scale, shift) = match norm_type {
+        NormType::NormMinMax => {
+            let (smin, smax) = min_max_idx(src)?;
+            let dmin = alpha.min(beta);
+            let dmax = alpha.max(beta);
+            let scale = (dmax - dmin)
+                * if smax - smin > f64::EPSILON {
+                    1.0 / (smax - smin)
+                } else {
+                    0.0
+                };
+            if ddepth == Depth::CV_32F {
+                // OpenCV: `scale = (float)scale; shift = (float)dmin - (float)(smin*scale)`.
+                let s = scale as f32;
+                let t = dmin as f32 - (smin * s as f64) as f32;
+                (s as f64, t as f64)
+            } else {
+                (scale, dmin - smin * scale)
+            }
+        }
+        NormType::NormInf | NormType::NormL1 | NormType::NormL2 => {
+            let n = norm(src, norm_type)?;
+            let scale = if n > f64::EPSILON { alpha / n } else { 0.0 };
+            (scale, 0.0)
+        }
+        NormType::NormL2Sqr => {
+            return Err(CvError::bad_arg("Unknown/unsupported norm type"));
+        }
+    };
+
+    src.convert_to(ddepth, scale, shift)
 }
 
 /// Mean and population standard deviation per channel, corresponding to `cv::meanStdDev`
@@ -274,7 +341,7 @@ mod tests {
     }
 
     #[test]
-    fn min_max_per_channel() {
+    fn min_max_idx_global_across_channels() {
         let mut m = Mat::zeros(1, 2, MatType::CV_8UC3);
         *m.at2_mut::<u8>(0, 0, 0) = 10;
         *m.at2_mut::<u8>(0, 0, 1) = 200;
@@ -282,9 +349,50 @@ mod tests {
         *m.at2_mut::<u8>(0, 1, 0) = 5;
         *m.at2_mut::<u8>(0, 1, 1) = 1;
         *m.at2_mut::<u8>(0, 1, 2) = 250;
-        let (mn, mx) = min_max(&m).unwrap();
-        assert_eq!((mn[0], mn[1], mn[2]), (5.0, 1.0, 3.0));
-        assert_eq!((mx[0], mx[1], mx[2]), (10.0, 200.0, 250.0));
+        // Global min/max over all 6 scalar elements, matching `cv::minMaxIdx`.
+        assert_eq!(min_max_idx(&m).unwrap(), (1.0, 250.0));
+    }
+
+    #[test]
+    fn min_max_idx_empty_is_zero() {
+        let m = Mat::zeros(0, 0, MatType::CV_8UC1);
+        assert_eq!(min_max_idx(&m).unwrap(), (0.0, 0.0));
+    }
+
+    #[test]
+    fn normalize_minmax_u8() {
+        // 1x4 CV_8U [0, 32, 64, 128] -> map [0,128] to [0,255]: scale = 255/128, shift = 0.
+        let mut m = Mat::zeros(1, 4, MatType::CV_8UC1);
+        for (i, v) in [0u8, 32, 64, 128].iter().enumerate() {
+            *m.at_mut::<u8>(0, i as i32) = *v;
+        }
+        let out = normalize(&m, 255.0, 0.0, NormType::NormMinMax, -1).unwrap();
+        assert_eq!(out.at::<u8>(0, 0), 0); // 0 * 255/128
+        assert_eq!(out.at::<u8>(0, 1), 64); // 32 * 255/128 = 63.75 -> 64
+        assert_eq!(out.at::<u8>(0, 2), 128); // 64 * 255/128 = 127.5 -> 128
+        assert_eq!(out.at::<u8>(0, 3), 255); // 128 * 255/128 = 255
+    }
+
+    #[test]
+    fn normalize_minmax_f32_shift() {
+        // 1x2 CV_32F [1, 3] -> map [1,3] to [0,1]: scale = 0.5, shift = -0.5.
+        let mut m = Mat::zeros(1, 2, MatType::CV_32FC1);
+        *m.at_mut::<f32>(0, 0) = 1.0;
+        *m.at_mut::<f32>(0, 1) = 3.0;
+        let out = normalize(&m, 0.0, 1.0, NormType::NormMinMax, -1).unwrap();
+        assert_eq!(out.at::<f32>(0, 0), 0.0);
+        assert_eq!(out.at::<f32>(0, 1), 1.0);
+    }
+
+    #[test]
+    fn normalize_l2_f32() {
+        // 1x2 CV_32F [3, 4] -> L2 = 5 -> dst = src * (1/5).
+        let mut m = Mat::zeros(1, 2, MatType::CV_32FC1);
+        *m.at_mut::<f32>(0, 0) = 3.0;
+        *m.at_mut::<f32>(0, 1) = 4.0;
+        let out = normalize(&m, 1.0, 0.0, NormType::NormL2, -1).unwrap();
+        assert!((out.at::<f32>(0, 0) - 0.6).abs() < 1e-6);
+        assert!((out.at::<f32>(0, 1) - 0.8).abs() < 1e-6);
     }
 
     #[test]
