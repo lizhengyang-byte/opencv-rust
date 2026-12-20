@@ -1,0 +1,9 @@
+{
+  "module": "core",
+  "function": "log",
+  "dtype": "CV_32F",
+  "rows": 1,
+  "cols": 4,
+  "src1": [1.0, 2.718281828459045, 0.5, 10.0],
+  "golden": "golden/log_32f.json"
+}

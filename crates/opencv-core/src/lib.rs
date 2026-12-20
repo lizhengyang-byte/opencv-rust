@@ -13,6 +13,7 @@ pub mod arithm;
 pub mod error;
 pub mod intrin;
 pub mod mat;
+pub mod mathfuncs;
 pub mod parallel;
 pub mod saturate;
 pub mod stat;
@@ -20,9 +21,10 @@ pub mod types;
 
 // Re-export the top-level `cv::*`-style functions (mirroring OpenCV's `core` module).
 pub use arithm::{
-    absdiff, add, add_weighted, bitwise_and, bitwise_not, bitwise_or, bitwise_xor, compare, divide,
-    max, min, multiply, CmpOp,
+    abs, absdiff, add, add_weighted, bitwise_and, bitwise_not, bitwise_or, bitwise_xor, compare,
+    divide, max, min, multiply, CmpOp,
 };
+pub use mathfuncs::{cart_to_polar, exp, log, magnitude, phase, polar_to_cart, pow, sqrt};
 pub use stat::{
     count_non_zero, mean, mean_std_dev, min_max, min_max_loc, norm, sum, MinMaxLoc, NormType,
 };

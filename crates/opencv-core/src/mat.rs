@@ -79,6 +79,9 @@ impl MatType {
     // Common types
     pub const CV_8UC1: Self = Self::new(Depth::CV_8U, 1);
     pub const CV_8UC3: Self = Self::new(Depth::CV_8U, 3);
+    pub const CV_8SC1: Self = Self::new(Depth::CV_8S, 1);
+    pub const CV_16UC1: Self = Self::new(Depth::CV_16U, 1);
+    pub const CV_16SC1: Self = Self::new(Depth::CV_16S, 1);
     pub const CV_32SC1: Self = Self::new(Depth::CV_32S, 1);
     pub const CV_32FC1: Self = Self::new(Depth::CV_32F, 1);
     pub const CV_32FC3: Self = Self::new(Depth::CV_32F, 3);

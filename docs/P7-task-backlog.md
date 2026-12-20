@@ -27,7 +27,7 @@ Status legend: ⬜ not started / 🟡 in progress / 🟢 done
 - 🟢 T-105 Reductions: `sum` / `mean` / `countNonZero` / `minMaxLoc` / `norm` / `meanStdDev`
 - ⬜ T-106 Scalar overloads (`add`/`subtract`/… with a `Scalar` operand) + `InputArray`/`OutputArray` proxy
 - ⬜ T-107 Matrix ops: `transpose` / `gemm` / `mul_transposed` / `invert` / `solve` / `determinant` / `trace`
-- ⬜ T-108 Element-wise math: `exp` / `log` / `sqrt` / `pow` / `abs` / `magnitude` / `phase` / `cart_to_polar` / `polar_to_cart`
+- 🟢 T-108 Element-wise math: `exp` / `log` / `sqrt` / `pow` / `abs` / `magnitude` / `phase` / `cart_to_polar` / `polar_to_cart`
 
 ## M2 · imgproc (placeholder)
 

@@ -34,7 +34,17 @@ struct Spec {
     /// Output dtype for `convert_to`; empty means "same as `dtype`".
     #[serde(default)]
     dst_dtype: String,
+    /// Scalar exponent for `pow`.
+    #[serde(default)]
+    power: f64,
+    /// Output angle unit for `phase` (true = degrees, false = radians).
+    #[serde(default = "default_true")]
+    angle_in_degrees: bool,
     golden: String,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 fn depth_of(dtype: &str) -> Depth {
@@ -59,6 +69,27 @@ fn mat_from_values(rows: usize, cols: usize, dtype: &str, values: &[f64]) -> Mat
             }
             m
         }
+        "CV_8S" => {
+            let mut m = Mat::zeros(rows as i32, cols as i32, MatType::CV_8SC1);
+            for (i, &v) in values.iter().enumerate() {
+                *m.at_mut::<i8>((i / cols) as i32, (i % cols) as i32) = v as i8;
+            }
+            m
+        }
+        "CV_16U" => {
+            let mut m = Mat::zeros(rows as i32, cols as i32, MatType::CV_16UC1);
+            for (i, &v) in values.iter().enumerate() {
+                *m.at_mut::<u16>((i / cols) as i32, (i % cols) as i32) = v as u16;
+            }
+            m
+        }
+        "CV_16S" => {
+            let mut m = Mat::zeros(rows as i32, cols as i32, MatType::CV_16SC1);
+            for (i, &v) in values.iter().enumerate() {
+                *m.at_mut::<i16>((i / cols) as i32, (i % cols) as i32) = v as i16;
+            }
+            m
+        }
         "CV_32S" => {
             let mut m = Mat::zeros(rows as i32, cols as i32, MatType::CV_32SC1);
             for (i, &v) in values.iter().enumerate() {
@@ -73,6 +104,13 @@ fn mat_from_values(rows: usize, cols: usize, dtype: &str, values: &[f64]) -> Mat
             }
             m
         }
+        "CV_64F" => {
+            let mut m = Mat::zeros(rows as i32, cols as i32, MatType::CV_64FC1);
+            for (i, &v) in values.iter().enumerate() {
+                *m.at_mut::<f64>((i / cols) as i32, (i % cols) as i32) = v;
+            }
+            m
+        }
         other => panic!("unsupported dtype `{other}`"),
     }
 }
@@ -81,6 +119,11 @@ fn run_binary(spec: &Spec, f: impl Fn(&Mat, &Mat) -> Mat) -> Mat {
     let a = mat_from_values(spec.rows, spec.cols, &spec.dtype, &spec.src1);
     let b = mat_from_values(spec.rows, spec.cols, &spec.dtype, &spec.src2);
     f(&a, &b)
+}
+
+fn run_unary(spec: &Spec, f: impl Fn(&Mat) -> Mat) -> Mat {
+    let a = mat_from_values(spec.rows, spec.cols, &spec.dtype, &spec.src1);
+    f(&a)
 }
 
 fn run_convert_to(spec: &Spec) -> Mat {
@@ -112,6 +155,24 @@ fn compare(spec: &Spec, out: &Mat, golden: &[f64]) {
                 assert_eq!(got as f64, g, "bit-exact mismatch at element {i}");
             }
         }
+        "CV_8S" => {
+            for (i, &g) in golden.iter().enumerate() {
+                let got = out.at::<i8>((i / spec.cols) as i32, (i % spec.cols) as i32);
+                assert_eq!(got as f64, g, "bit-exact mismatch at element {i}");
+            }
+        }
+        "CV_16U" => {
+            for (i, &g) in golden.iter().enumerate() {
+                let got = out.at::<u16>((i / spec.cols) as i32, (i % spec.cols) as i32);
+                assert_eq!(got as f64, g, "bit-exact mismatch at element {i}");
+            }
+        }
+        "CV_16S" => {
+            for (i, &g) in golden.iter().enumerate() {
+                let got = out.at::<i16>((i / spec.cols) as i32, (i % spec.cols) as i32);
+                assert_eq!(got as f64, g, "bit-exact mismatch at element {i}");
+            }
+        }
         "CV_32S" => {
             for (i, &g) in golden.iter().enumerate() {
                 let got = out.at::<i32>((i / spec.cols) as i32, (i % spec.cols) as i32);
@@ -121,6 +182,15 @@ fn compare(spec: &Spec, out: &Mat, golden: &[f64]) {
         "CV_32F" => {
             for (i, &g) in golden.iter().enumerate() {
                 let got = out.at::<f32>((i / spec.cols) as i32, (i % spec.cols) as i32) as f64;
+                assert!(
+                    (got - g).abs() <= ABS_TOL + REL_TOL * g.abs(),
+                    "tolerance mismatch at element {i}: got {got}, expected {g}"
+                );
+            }
+        }
+        "CV_64F" => {
+            for (i, &g) in golden.iter().enumerate() {
+                let got = out.at::<f64>((i / spec.cols) as i32, (i % spec.cols) as i32);
                 assert!(
                     (got - g).abs() <= ABS_TOL + REL_TOL * g.abs(),
                     "tolerance mismatch at element {i}: got {got}, expected {g}"
@@ -155,6 +225,19 @@ fn golden_matches() {
             "min" => run_binary(&spec, |a, b| opencv_core::min(a, b).expect("min failed")),
             "max" => run_binary(&spec, |a, b| opencv_core::max(a, b).expect("max failed")),
             "convert_to" => run_convert_to(&spec),
+            "abs" => run_unary(&spec, |a| opencv_core::abs(a).expect("abs failed")),
+            "exp" => run_unary(&spec, |a| opencv_core::exp(a).expect("exp failed")),
+            "log" => run_unary(&spec, |a| opencv_core::log(a).expect("log failed")),
+            "sqrt" => run_unary(&spec, |a| opencv_core::sqrt(a).expect("sqrt failed")),
+            "pow" => run_unary(&spec, |a| {
+                opencv_core::pow(a, spec.power).expect("pow failed")
+            }),
+            "magnitude" => run_binary(&spec, |a, b| {
+                opencv_core::magnitude(a, b).expect("magnitude failed")
+            }),
+            "phase" => run_binary(&spec, |a, b| {
+                opencv_core::phase(a, b, spec.angle_in_degrees).expect("phase failed")
+            }),
             other => panic!("unsupported function `{other}`"),
         };
 

@@ -1,0 +1,9 @@
+{
+  "module": "core",
+  "function": "abs",
+  "dtype": "CV_8S",
+  "rows": 1,
+  "cols": 5,
+  "src1": [-128, -5, 0, 5, 127],
+  "golden": "golden/abs_8s.json"
+}

@@ -1,0 +1,9 @@
+{
+  "module": "core",
+  "function": "exp",
+  "dtype": "CV_32F",
+  "rows": 1,
+  "cols": 4,
+  "src1": [0.0, 1.0, -1.0, 0.5],
+  "golden": "golden/exp_32f.json"
+}

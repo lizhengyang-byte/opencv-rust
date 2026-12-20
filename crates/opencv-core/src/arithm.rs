@@ -223,6 +223,43 @@ pub fn absdiff(a: &Mat, b: &Mat) -> CvResult<Mat> {
     Ok(out)
 }
 
+/// Absolute value of each element, corresponding to `cv::abs`.
+///
+/// Matches OpenCV's `absdiff(src, 0)`: `CV_8U` / `CV_16U` are unchanged; signed integer
+/// types saturate (`abs(-128) == 127` for `CV_8S`, `abs(-32768) == 32767` for `CV_16S`);
+/// `CV_32S` negates in two's complement (`abs(INT_MIN) == INT_MIN`); floats use `fabs`.
+pub fn abs(src: &Mat) -> CvResult<Mat> {
+    reject_16f(src)?;
+    let (rows, cols, cn) = (src.rows(), src.cols(), src.channels());
+    match src.depth() {
+        // Unsigned sources are already non-negative.
+        Depth::CV_8U | Depth::CV_16U => Ok(src.clone()),
+        _ => {
+            let mut out = Mat::zeros(rows, cols, src.mat_type());
+            match src.depth() {
+                Depth::CV_8S => map1(src, &mut out, rows, cols, cn, |x: i8| {
+                    (x as i32).abs().saturate_cast::<i8>()
+                }),
+                Depth::CV_16S => map1(src, &mut out, rows, cols, cn, |x: i16| {
+                    (x as i32).abs().saturate_cast::<i16>()
+                }),
+                Depth::CV_32S => map1(src, &mut out, rows, cols, cn, |x: i32| {
+                    if x > 0 {
+                        x
+                    } else {
+                        x.wrapping_neg()
+                    }
+                }),
+                Depth::CV_32F => map1(src, &mut out, rows, cols, cn, |x: f32| x.abs()),
+                Depth::CV_64F => map1(src, &mut out, rows, cols, cn, |x: f64| x.abs()),
+                Depth::CV_16F => unreachable!(),
+                _ => unreachable!(),
+            }
+            Ok(out)
+        }
+    }
+}
+
 /// `saturate(scale * a * b)`, corresponding to `cv::multiply`.
 pub fn multiply(a: &Mat, b: &Mat, scale: f64) -> CvResult<Mat> {
     check_binary_args(a, b)?;
