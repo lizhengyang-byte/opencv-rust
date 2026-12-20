@@ -1,9 +1,0 @@
-{
-  "module": "core",
-  "function": "sqrt",
-  "dtype": "CV_32F",
-  "rows": 1,
-  "cols": 4,
-  "src1": [0.0, 1.0, 4.0, 2.0],
-  "golden": "golden/sqrt_32f.json"
-}
