@@ -1,0 +1,13 @@
+[package]
+name = "opencv-features2d"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "2D feature detection and description (ORB keypoints, descriptors, brute-force matching)"
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+opencv-core.workspace = true

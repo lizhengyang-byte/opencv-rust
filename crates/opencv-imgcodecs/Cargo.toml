@@ -1,0 +1,14 @@
+[package]
+name = "opencv-imgcodecs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Image file reading and writing (PNG, JPEG, BMP, GIF, TIFF, WebP) built on the image crate"
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+opencv-core.workspace = true
+image.workspace = true
