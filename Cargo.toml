@@ -1,12 +1,35 @@
 [workspace]
 resolver = "2"
-members = ["crates/opencv-core"]
+members = [
+    "crates/opencv-core",
+    "crates/opencv-imgproc",
+    "crates/opencv-imgcodecs",
+    "crates/opencv-features2d",
+    "crates/opencv-calib3d",
+    "crates/opencv-photo",
+    "crates/opencv-rust",
+]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-license = "Apache-2.0"
+license = "MIT"
+authors = ["opencv-rust contributors"]
+repository = "https://github.com/lizhengyang-byte/opencv-rust"
+readme = "README.md"
+keywords = ["computer-vision", "image-processing", "opencv", "rust"]
+categories = ["multimedia::images", "science"]
+
+[workspace.dependencies]
+opencv-core = { path = "crates/opencv-core", version = "0.1.0" }
+opencv-imgproc = { path = "crates/opencv-imgproc", version = "0.1.0" }
+opencv-imgcodecs = { path = "crates/opencv-imgcodecs", version = "0.1.0" }
+opencv-features2d = { path = "crates/opencv-features2d", version = "0.1.0" }
+opencv-calib3d = { path = "crates/opencv-calib3d", version = "0.1.0" }
+opencv-photo = { path = "crates/opencv-photo", version = "0.1.0" }
+image = "0.25"
 
 [profile.release]
 opt-level = 3
 lto = "thin"
+codegen-units = 1
