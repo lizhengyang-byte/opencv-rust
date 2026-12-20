@@ -40,6 +40,16 @@ struct Spec {
     /// Output angle unit for `phase` (true = degrees, false = radians).
     #[serde(default = "default_true")]
     angle_in_degrees: bool,
+    /// Decomposition method for `invert` / `solve` (default `DECOMP_LU` = 0).
+    #[serde(default)]
+    method: i32,
+    /// Number of columns of `src2` for `solve` (default: `cols`).
+    #[serde(default)]
+    rhs_cols: usize,
+    /// Number of columns of the *output* for indexing goldens (default: `cols`). Used by
+    /// shape-changing ops such as `transpose`.
+    #[serde(default)]
+    dst_cols: usize,
     golden: String,
 }
 
@@ -126,6 +136,19 @@ fn run_unary(spec: &Spec, f: impl Fn(&Mat) -> Mat) -> Mat {
     f(&a)
 }
 
+fn run_solve(spec: &Spec) -> Mat {
+    let a = mat_from_values(spec.rows, spec.cols, &spec.dtype, &spec.src1);
+    let rhs_cols = if spec.rhs_cols == 0 {
+        spec.cols
+    } else {
+        spec.rhs_cols
+    };
+    let b = mat_from_values(spec.rows, rhs_cols, &spec.dtype, &spec.src2);
+    opencv_core::solve(&a, &b, spec.method)
+        .expect("solve failed")
+        .1
+}
+
 fn run_convert_to(spec: &Spec) -> Mat {
     let a = mat_from_values(spec.rows, spec.cols, &spec.dtype, &spec.src1);
     let dst = if spec.dst_dtype.is_empty() {
@@ -148,40 +171,45 @@ fn out_dtype(spec: &Spec) -> String {
 
 fn compare(spec: &Spec, out: &Mat, golden: &[f64]) {
     let dtype = out_dtype(spec);
+    let ocols = if spec.dst_cols == 0 {
+        spec.cols
+    } else {
+        spec.dst_cols
+    };
     match dtype.as_str() {
         "CV_8U" => {
             for (i, &g) in golden.iter().enumerate() {
-                let got = out.at::<u8>((i / spec.cols) as i32, (i % spec.cols) as i32);
+                let got = out.at::<u8>((i / ocols) as i32, (i % ocols) as i32);
                 assert_eq!(got as f64, g, "bit-exact mismatch at element {i}");
             }
         }
         "CV_8S" => {
             for (i, &g) in golden.iter().enumerate() {
-                let got = out.at::<i8>((i / spec.cols) as i32, (i % spec.cols) as i32);
+                let got = out.at::<i8>((i / ocols) as i32, (i % ocols) as i32);
                 assert_eq!(got as f64, g, "bit-exact mismatch at element {i}");
             }
         }
         "CV_16U" => {
             for (i, &g) in golden.iter().enumerate() {
-                let got = out.at::<u16>((i / spec.cols) as i32, (i % spec.cols) as i32);
+                let got = out.at::<u16>((i / ocols) as i32, (i % ocols) as i32);
                 assert_eq!(got as f64, g, "bit-exact mismatch at element {i}");
             }
         }
         "CV_16S" => {
             for (i, &g) in golden.iter().enumerate() {
-                let got = out.at::<i16>((i / spec.cols) as i32, (i % spec.cols) as i32);
+                let got = out.at::<i16>((i / ocols) as i32, (i % ocols) as i32);
                 assert_eq!(got as f64, g, "bit-exact mismatch at element {i}");
             }
         }
         "CV_32S" => {
             for (i, &g) in golden.iter().enumerate() {
-                let got = out.at::<i32>((i / spec.cols) as i32, (i % spec.cols) as i32);
+                let got = out.at::<i32>((i / ocols) as i32, (i % ocols) as i32);
                 assert_eq!(got as f64, g, "bit-exact mismatch at element {i}");
             }
         }
         "CV_32F" => {
             for (i, &g) in golden.iter().enumerate() {
-                let got = out.at::<f32>((i / spec.cols) as i32, (i % spec.cols) as i32) as f64;
+                let got = out.at::<f32>((i / ocols) as i32, (i % ocols) as i32) as f64;
                 assert!(
                     (got - g).abs() <= ABS_TOL + REL_TOL * g.abs(),
                     "tolerance mismatch at element {i}: got {got}, expected {g}"
@@ -190,7 +218,7 @@ fn compare(spec: &Spec, out: &Mat, golden: &[f64]) {
         }
         "CV_64F" => {
             for (i, &g) in golden.iter().enumerate() {
-                let got = out.at::<f64>((i / spec.cols) as i32, (i % spec.cols) as i32);
+                let got = out.at::<f64>((i / ocols) as i32, (i % ocols) as i32);
                 assert!(
                     (got - g).abs() <= ABS_TOL + REL_TOL * g.abs(),
                     "tolerance mismatch at element {i}: got {got}, expected {g}"
@@ -238,6 +266,15 @@ fn golden_matches() {
             "phase" => run_binary(&spec, |a, b| {
                 opencv_core::phase(a, b, spec.angle_in_degrees).expect("phase failed")
             }),
+            "transpose" => run_unary(&spec, |a| {
+                opencv_core::transpose(a).expect("transpose failed")
+            }),
+            "invert" => run_unary(&spec, |a| {
+                opencv_core::invert(a, spec.method)
+                    .expect("invert failed")
+                    .1
+            }),
+            "solve" => run_solve(&spec),
             other => panic!("unsupported function `{other}`"),
         };
 
@@ -246,7 +283,18 @@ fn golden_matches() {
             .join(&spec.golden);
         let golden_text = fs::read_to_string(&golden_path).expect("read golden");
         let golden: Vec<f64> = serde_json::from_str(&golden_text).expect("parse golden");
-        assert_eq!(golden.len(), spec.src1.len(), "golden length mismatch");
+        // `solve` shrinks to `rows × rhs_cols`; everything else keeps `src1`'s element count.
+        let expected_len = if spec.function == "solve" {
+            spec.rows
+                * (if spec.rhs_cols == 0 {
+                    spec.cols
+                } else {
+                    spec.rhs_cols
+                })
+        } else {
+            spec.src1.len()
+        };
+        assert_eq!(golden.len(), expected_len, "golden length mismatch");
 
         compare(&spec, &out, &golden);
         count += 1;

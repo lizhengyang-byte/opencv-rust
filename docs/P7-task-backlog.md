@@ -26,7 +26,9 @@ Status legend: ⬜ not started / 🟡 in progress / 🟢 done
 - 🟢 T-104 `Mat` ROI / row / col / reshape / `set_to` / `convert_to`
 - 🟢 T-105 Reductions: `sum` / `mean` / `countNonZero` / `minMaxLoc` / `norm` / `meanStdDev`
 - ⬜ T-106 Scalar overloads (`add`/`subtract`/… with a `Scalar` operand) + `InputArray`/`OutputArray` proxy
-- ⬜ T-107 Matrix ops: `transpose` / `gemm` / `mul_transposed` / `invert` / `solve` / `determinant` / `trace`
+- 🟢 T-107 Matrix ops (part 1): `transpose` / `setIdentity` / `trace` / `completeSymm` /
+  `determinant` / `invert` / `solve` (LU + Cholesky, small-matrix closed forms)
+- ⬜ T-107b Matrix ops (part 2): `gemm` / `mul_transposed` (needs `matmul.cpp`)
 - 🟢 T-108 Element-wise math: `exp` / `log` / `sqrt` / `pow` / `abs` / `magnitude` / `phase` / `cart_to_polar` / `polar_to_cart`
 
 ## M2 · imgproc (placeholder)

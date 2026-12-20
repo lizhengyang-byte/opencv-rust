@@ -12,8 +12,10 @@
 pub mod arithm;
 pub mod error;
 pub mod intrin;
+pub mod lapack;
 pub mod mat;
 pub mod mathfuncs;
+pub mod matrixops;
 pub mod parallel;
 pub mod saturate;
 pub mod stat;
@@ -24,7 +26,12 @@ pub use arithm::{
     abs, absdiff, add, add_weighted, bitwise_and, bitwise_not, bitwise_or, bitwise_xor, compare,
     divide, max, min, multiply, CmpOp,
 };
+pub use lapack::{
+    determinant, invert, solve, DECOMP_CHOLESKY, DECOMP_EIG, DECOMP_LU, DECOMP_NORMAL, DECOMP_QR,
+    DECOMP_SVD,
+};
 pub use mathfuncs::{cart_to_polar, exp, log, magnitude, phase, polar_to_cart, pow, sqrt};
+pub use matrixops::{complete_symm, set_identity, trace, transpose};
 pub use stat::{
     count_non_zero, mean, mean_std_dev, min_max, min_max_loc, norm, sum, MinMaxLoc, NormType,
 };

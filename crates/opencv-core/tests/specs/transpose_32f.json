@@ -1,0 +1,10 @@
+{
+  "module": "core",
+  "function": "transpose",
+  "dtype": "CV_32F",
+  "rows": 2,
+  "cols": 2,
+  "src1": [1.0, 2.0, 3.0, 4.0],
+  "dst_cols": 2,
+  "golden": "golden/transpose_32f.json"
+}

@@ -1,0 +1,10 @@
+{
+  "module": "core",
+  "function": "invert",
+  "dtype": "CV_32F",
+  "rows": 2,
+  "cols": 2,
+  "src1": [4.0, 7.0, 2.0, 6.0],
+  "method": 0,
+  "golden": "golden/invert_32f.json"
+}
