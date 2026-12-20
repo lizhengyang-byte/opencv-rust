@@ -1,0 +1,19 @@
+[package]
+name = "opencv-rust"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "A pure-Rust computer vision library with an OpenCV-style API: core, imgproc, imgcodecs, features2d, calib3d and photo"
+keywords.workspace = true
+categories.workspace = true
+readme.workspace = true
+
+[dependencies]
+opencv-core.workspace = true
+opencv-imgproc.workspace = true
+opencv-imgcodecs.workspace = true
+opencv-features2d.workspace = true
+opencv-calib3d.workspace = true
+opencv-photo.workspace = true
