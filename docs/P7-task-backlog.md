@@ -28,7 +28,7 @@ Status legend: ⬜ not started / 🟡 in progress / 🟢 done
 - ⬜ T-106 Scalar overloads (`add`/`subtract`/… with a `Scalar` operand) + `InputArray`/`OutputArray` proxy
 - 🟢 T-107 Matrix ops (part 1): `transpose` / `setIdentity` / `trace` / `completeSymm` /
   `determinant` / `invert` / `solve` (LU + Cholesky, small-matrix closed forms)
-- ⬜ T-107b Matrix ops (part 2): `gemm` / `mul_transposed` (needs `matmul.cpp`)
+- 🟢 T-107b Matrix ops (part 2): `gemm` / `mul_transposed` (real 32F/64F; complex deferred)
 - 🟢 T-108 Element-wise math: `exp` / `log` / `sqrt` / `pow` / `abs` / `magnitude` / `phase` / `cart_to_polar` / `polar_to_cart`
 - 🟢 T-109 Channel + geometric data movement: `split` / `merge` / `mixChannels` / `flip` /
   `rotate` / `repeat`

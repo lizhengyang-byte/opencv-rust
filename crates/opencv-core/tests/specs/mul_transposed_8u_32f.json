@@ -1,0 +1,12 @@
+{
+  "module": "core",
+  "function": "mul_transposed",
+  "dtype": "CV_8U",
+  "rows": 2,
+  "cols": 2,
+  "src1": [1.0, 2.0, 3.0, 4.0],
+  "alpha": 1.0,
+  "ata": true,
+  "dtype_code": -1,
+  "golden": "golden/mul_transposed_8u_32f.json"
+}

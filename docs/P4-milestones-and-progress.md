@@ -19,8 +19,9 @@ Status legend: ⬜ not started / 🟡 in progress / 🟢 done
 - Current milestone: **M1 (core)**
 - Current status: 🟡 in progress (M0 foundations complete; arithmetic/compare/bitwise/min/max,
   `Mat` ROI + `set_to`/`convert_to`, reductions, element-wise math, matrix ops (LU/Cholesky),
-  channel/geometric ops (`split`/`merge`/`mixChannels`/`flip`/`rotate`/`repeat`), and
-  `normalize`/`reduce` added; 115 unit tests + 38 golden specs passing)
+  channel/geometric ops (`split`/`merge`/`mixChannels`/`flip`/`rotate`/`repeat`),
+  `normalize`/`reduce`, and `gemm`/`mul_transposed` added; 125 unit tests + 45 golden specs
+  passing)
 
 ## Module-level progress status table (living document)
 
@@ -39,6 +40,7 @@ Status legend: ⬜ not started / 🟡 in progress / 🟢 done
 | core | Reductions `sum`/`mean`/`countNonZero`/`minMaxLoc`/`norm`/`meanStdDev` | 🟢 | Unit tests pass |
 | core | Element-wise math `exp`/`log`/`sqrt`/`pow`/`abs`/`magnitude`/`phase`/`cart_to_polar`/`polar_to_cart` | 🟢 | Unit + golden tests pass |
 | core | Matrix ops `transpose`/`setIdentity`/`trace`/`completeSymm`/`determinant`/`invert`/`solve` (LU + Cholesky) | 🟢 | Unit + golden tests pass |
+| core | `gemm` / `mul_transposed` (real 32F/64F, bit-exact small-matrix kernels) | 🟢 | Unit + golden tests pass |
 | core | Channel + geometric `split`/`merge`/`mixChannels`/`flip`/`rotate`/`repeat` | 🟢 | Unit + golden tests pass |
 | core | `normalize` (MINMAX/L1/L2/INF) + `reduce` (SUM/AVG/MAX/MIN/SUM2) + `minMaxIdx` | 🟢 | Unit + golden tests pass |
 | core | Golden test harness (spec loader + comparator) | 🟢 | `add`/`min`/`max`/`convert_to` + math + matrix goldens pass |

@@ -17,6 +17,7 @@ pub mod intrin;
 pub mod lapack;
 pub mod mat;
 pub mod mathfuncs;
+pub mod matmul;
 pub mod matrixops;
 pub mod parallel;
 pub mod saturate;
@@ -37,6 +38,7 @@ pub use lapack::{
     DECOMP_SVD,
 };
 pub use mathfuncs::{cart_to_polar, exp, log, magnitude, phase, polar_to_cart, pow, sqrt};
+pub use matmul::{gemm, mul_transposed, GEMM_1_T, GEMM_2_T, GEMM_3_T};
 pub use matrixops::{
     complete_symm, reduce, set_identity, trace, transpose, REDUCE_AVG, REDUCE_MAX, REDUCE_MIN,
     REDUCE_SUM, REDUCE_SUM2,

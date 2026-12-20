@@ -68,6 +68,15 @@ struct Spec {
     /// Norm type for `normalize` (NORM_MINMAX=32, NORM_L1=2, NORM_L2=4, NORM_INF=1).
     #[serde(default = "default_l2")]
     norm_type: i32,
+    /// GEMM flags for `gemm` (GEMM_1_T / GEMM_2_T / GEMM_3_T).
+    #[serde(default)]
+    gemm_flags: i32,
+    /// `ata` flag for `mul_transposed` (true = `src^T * src`, false = `src * src^T`).
+    #[serde(default = "default_true")]
+    ata: bool,
+    /// Optional third operand for `gemm` (`C` in `alpha*A*B + beta*C`).
+    #[serde(default)]
+    src3: Vec<f64>,
     golden: String,
 }
 
@@ -215,27 +224,100 @@ fn run_convert_to(spec: &Spec) -> Mat {
         .expect("convert_to failed")
 }
 
-/// The dtype of the produced matrix (convert_to / reduce / normalize may change depth).
-fn out_dtype(spec: &Spec) -> String {
-    if spec.function == "reduce" || spec.function == "normalize" {
-        return dtype_of_code(spec.dtype_code, &spec.dtype);
-    }
-    if spec.dst_dtype.is_empty() {
-        spec.dtype.clone()
+fn run_gemm(spec: &Spec) -> Mat {
+    let a = mat_from_values(spec.rows, spec.cols, &spec.dtype, &spec.src1);
+    let rhs_cols = if spec.rhs_cols == 0 {
+        spec.cols
     } else {
-        spec.dst_dtype.clone()
+        spec.rhs_cols
+    };
+    let b = mat_from_values(spec.cols, rhs_cols, &spec.dtype, &spec.src2);
+    let c = if spec.src3.is_empty() {
+        None
+    } else {
+        Some(mat_from_values(
+            spec.rows,
+            rhs_cols,
+            &spec.dtype,
+            &spec.src3,
+        ))
+    };
+    opencv_core::gemm(&a, &b, spec.alpha, c.as_ref(), spec.beta, spec.gemm_flags)
+        .expect("gemm failed")
+}
+
+fn run_mul_transposed(spec: &Spec) -> Mat {
+    let a = mat_from_values(spec.rows, spec.cols, &spec.dtype, &spec.src1);
+    let delta = if spec.src2.is_empty() {
+        None
+    } else {
+        Some(mat_from_values(
+            spec.rows,
+            spec.cols,
+            &spec.dtype,
+            &spec.src2,
+        ))
+    };
+    opencv_core::mul_transposed(&a, spec.ata, delta.as_ref(), spec.alpha, spec.dtype_code)
+        .expect("mul_transposed failed")
+}
+
+/// The dtype of the produced matrix (convert_to / reduce / normalize / mul_transposed may
+/// change depth).
+fn out_dtype(spec: &Spec) -> String {
+    match spec.function.as_str() {
+        "reduce" | "normalize" => dtype_of_code(spec.dtype_code, &spec.dtype),
+        "mul_transposed" => {
+            let base = if spec.dtype_code < 0 {
+                spec.dtype.clone()
+            } else {
+                dtype_of_code(spec.dtype_code, &spec.dtype)
+            };
+            // `mulTransposed` clamps the output depth to at least CV_32F.
+            if (depth_of(&base) as i32) < Depth::CV_32F as i32 {
+                "CV_32F".to_string()
+            } else {
+                base
+            }
+        }
+        _ => {
+            if spec.dst_dtype.is_empty() {
+                spec.dtype.clone()
+            } else {
+                spec.dst_dtype.clone()
+            }
+        }
+    }
+}
+
+/// Number of output columns for indexing goldens.
+fn out_cols(spec: &Spec) -> usize {
+    if spec.dst_cols != 0 {
+        return spec.dst_cols;
+    }
+    match spec.function.as_str() {
+        "reduce" if spec.dim == 1 => 1,
+        "gemm" => {
+            if spec.rhs_cols == 0 {
+                spec.cols
+            } else {
+                spec.rhs_cols
+            }
+        }
+        "mul_transposed" => {
+            if spec.ata {
+                spec.cols
+            } else {
+                spec.rows
+            }
+        }
+        _ => spec.cols,
     }
 }
 
 fn compare(spec: &Spec, out: &Mat, golden: &[f64]) {
     let dtype = out_dtype(spec);
-    let ocols = if spec.dst_cols != 0 {
-        spec.dst_cols
-    } else if spec.function == "reduce" && spec.dim == 1 {
-        1
-    } else {
-        spec.cols
-    };
+    let ocols = out_cols(spec);
     match dtype.as_str() {
         "CV_8U" => {
             for (i, &g) in golden.iter().enumerate() {
@@ -355,6 +437,8 @@ fn golden_matches() {
                 )
                 .expect("normalize failed")
             }),
+            "gemm" => run_gemm(&spec),
+            "mul_transposed" => run_mul_transposed(&spec),
             other => panic!("unsupported function `{other}`"),
         };
 
@@ -364,9 +448,10 @@ fn golden_matches() {
         let golden_text = fs::read_to_string(&golden_path).expect("read golden");
         let golden: Vec<f64> = serde_json::from_str(&golden_text).expect("parse golden");
         // `solve` shrinks to `rows × rhs_cols`; `reduce` shrinks to a single row or column;
+        // `gemm` produces `rows × rhs_cols`; `mul_transposed` produces `dsize × dsize`;
         // everything else keeps `src1`'s element count.
         let expected_len = match spec.function.as_str() {
-            "solve" => {
+            "solve" | "gemm" => {
                 spec.rows
                     * (if spec.rhs_cols == 0 {
                         spec.cols
@@ -380,6 +465,10 @@ fn golden_matches() {
                 } else {
                     spec.rows
                 }
+            }
+            "mul_transposed" => {
+                let dsize = if spec.ata { spec.cols } else { spec.rows };
+                dsize * dsize
             }
             _ => spec.src1.len(),
         };
