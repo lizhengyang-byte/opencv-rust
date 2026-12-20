@@ -1,0 +1,13 @@
+[package]
+name = "opencv-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "OpenCV 4.10.0 core 模块的 Rust 1:1 复刻"
+
+[dependencies]
+rayon = "1"
+
+[dev-dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

@@ -1,0 +1,27 @@
+#![feature(portable_simd)]
+
+//! `opencv-core` — a Rust 1:1 reimplementation of the OpenCV 4.10.0 `core` module.
+//!
+//! Mirrors the official `opencv/opencv` repository's `modules/core` directory file by
+//! file, corresponding to the C++ headers `core/include/opencv2/core/*.hpp`.
+//!
+//! The module is implemented incrementally along the M0 milestone (see
+//! `docs/P7-task-backlog.md`): `error` → `saturate` → `types` → `mat` → `intrin` →
+//! `parallel`.
+
+pub mod arithm;
+pub mod error;
+pub mod intrin;
+pub mod mat;
+pub mod parallel;
+pub mod saturate;
+pub mod types;
+
+// Re-export the top-level `cv::*`-style functions (mirroring OpenCV's `core` module).
+pub use arithm::{
+    absdiff, add, add_weighted, bitwise_and, bitwise_not, bitwise_or, bitwise_xor, compare, divide,
+    multiply, CmpOp,
+};
+
+/// The anchored OpenCV version (D-005).
+pub const OPENCV_VERSION: &str = "4.10.0";

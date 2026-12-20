@@ -1,0 +1,42 @@
+# P4 · Milestones & Progress Tracking (living document)
+
+## Milestone definitions
+
+| Milestone | Phase | Deliverable | DoD acceptance gate | Status |
+|---|---|---|---|---|
+| M0 | Phase 0 | Workspace skeleton + golden framework + SIMD skeleton | Compiles, `core::add` golden passes | 🟢 |
+| M1 | Phase 1 | Full `core` | All `core` functions pass golden | ⬜ |
+| M2 | Phase 2 | Full `imgproc` | `imgproc` functions pass golden | ⬜ |
+| M3 | Phase 3 | `features2d` + `calib3d` + `video` | Golden passes | ⬜ |
+| M4 | Phase 4 | `objdetect` + `photo` + `ml` + `flann` | Golden passes | ⬜ |
+| M5 | Phase 5 | `stitching` + `dnn` | Golden passes | ⬜ |
+| M6 | Phase 6 | `imgcodecs` + `videoio` + `highgui` + `gapi` | Golden passes | ⬜ |
+
+Status legend: ⬜ not started / 🟡 in progress / 🟢 done
+
+## Current activity
+
+- Current milestone: **M1 (core)**
+- Current status: 🟡 in progress (M0 foundations complete; arithmetic ops added; 39 unit tests
+  + 1 golden test passing)
+
+## Module-level progress status table (living document)
+
+| Module | Feature | Status | Acceptance |
+|---|---|---|---|
+| core | Error system `CvError` | 🟢 | Unit tests pass |
+| core | `saturate_cast` / `cv_round` | 🟢 | Unit tests pass |
+| core | SIMD abstraction `intrin` | 🟢 | Unit tests pass |
+| core | Parallel `parallel_for_` | 🟢 | Unit tests pass |
+| core | Base types `Point`/`Rect`/`Size`/`Vec`/`Scalar`/`Range` | 🟢 | Unit tests pass |
+| core | `Mat` (minimal) | 🟢 | Unit tests pass |
+| core | Arithmetic `add`/`subtract`/`absdiff`/`multiply`/`divide`/`addWeighted` | 🟢 | Unit + golden tests pass |
+| core | `compare` (masks) + `bitwise_and`/`or`/`xor`/`not` | 🟢 | Unit tests pass |
+| core | Golden test harness (spec loader + comparator) | 🟢 | `core::add` golden passes |
+| core | CI (fmt + clippy + test) | 🟢 | Workflow defined |
+| … (updated row-by-row as work proceeds) | | | |
+
+## Update rules
+
+- After each task completed: update this table's status + check it off in P7.
+- After each milestone completed: update the M-table status and run a full golden regression.

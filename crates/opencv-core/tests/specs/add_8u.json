@@ -1,0 +1,10 @@
+{
+  "module": "core",
+  "function": "add",
+  "dtype": "CV_8U",
+  "rows": 1,
+  "cols": 3,
+  "src1": [200, 255, 10],
+  "src2": [100, 1, 20],
+  "golden": "golden/add_8u.json"
+}

@@ -1,0 +1,6 @@
+# Use rustc's self-contained linker (rust-lld + bundled mingw-w64 libs) for the
+# x86_64-pc-windows-gnu target. This avoids depending on an external MinGW gcc,
+# whose MXE-built CRT (libmingw32.a) fails to link against rustc's `-nodefaultlibs`
+# flag set (undefined references to vfprintf/abort/signal/...).
+[target.x86_64-pc-windows-gnu]
+rustflags = ["-C", "link-self-contained=yes"]
