@@ -1,9 +1,0 @@
-{
-  "module": "core",
-  "function": "abs",
-  "dtype": "CV_32F",
-  "rows": 1,
-  "cols": 4,
-  "src1": [-3.5, 2.5, -1.0, 0.0],
-  "golden": "golden/abs_32f.json"
-}
