@@ -15,12 +15,16 @@ pub mod intrin;
 pub mod mat;
 pub mod parallel;
 pub mod saturate;
+pub mod stat;
 pub mod types;
 
 // Re-export the top-level `cv::*`-style functions (mirroring OpenCV's `core` module).
 pub use arithm::{
     absdiff, add, add_weighted, bitwise_and, bitwise_not, bitwise_or, bitwise_xor, compare, divide,
-    multiply, CmpOp,
+    max, min, multiply, CmpOp,
+};
+pub use stat::{
+    count_non_zero, mean, mean_std_dev, min_max, min_max_loc, norm, sum, MinMaxLoc, NormType,
 };
 
 /// The anchored OpenCV version (D-005).

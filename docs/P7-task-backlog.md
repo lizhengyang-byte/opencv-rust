@@ -21,9 +21,13 @@ Status legend: ⬜ not started / 🟡 in progress / 🟢 done
 - 🟢 T-101 Element-wise arithmetic: `add` / `subtract` / `absdiff` / `multiply` / `divide` /
   `addWeighted` (saturating, per-depth dispatch)
 - 🟢 T-102 Comparison (`compare` + `CmpOp`) producing `CV_8U` masks
-- 🟢 T-103 Bitwise ops (`bitwise_and`/`or`/`xor`/`not`, integer types only)
-- ⬜ T-104 `Mat` ROI / row / col / reshape / `set_to` / `convert_to`
-- ⬜ T-105 Remaining `core` arithmetic (`min`/`max`/`mean`/`sum`/`norm`/reductions)
+- 🟢 T-103 Bitwise ops (`bitwise_and`/`or`/`xor`/`not`, integer types only) + element-wise
+  `min`/`max`
+- 🟢 T-104 `Mat` ROI / row / col / reshape / `set_to` / `convert_to`
+- 🟢 T-105 Reductions: `sum` / `mean` / `countNonZero` / `minMaxLoc` / `norm` / `meanStdDev`
+- ⬜ T-106 Scalar overloads (`add`/`subtract`/… with a `Scalar` operand) + `InputArray`/`OutputArray` proxy
+- ⬜ T-107 Matrix ops: `transpose` / `gemm` / `mul_transposed` / `invert` / `solve` / `determinant` / `trace`
+- ⬜ T-108 Element-wise math: `exp` / `log` / `sqrt` / `pow` / `abs` / `magnitude` / `phase` / `cart_to_polar` / `polar_to_cart`
 
 ## M2 · imgproc (placeholder)
 

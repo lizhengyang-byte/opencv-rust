@@ -17,8 +17,9 @@ Status legend: ⬜ not started / 🟡 in progress / 🟢 done
 ## Current activity
 
 - Current milestone: **M1 (core)**
-- Current status: 🟡 in progress (M0 foundations complete; arithmetic ops added; 39 unit tests
-  + 1 golden test passing)
+- Current status: 🟡 in progress (M0 foundations complete; arithmetic/compare/bitwise/min/max,
+  `Mat` ROI + `set_to`/`convert_to`, and reductions added; 66 unit tests + 7 golden specs
+  passing)
 
 ## Module-level progress status table (living document)
 
@@ -31,8 +32,11 @@ Status legend: ⬜ not started / 🟡 in progress / 🟢 done
 | core | Base types `Point`/`Rect`/`Size`/`Vec`/`Scalar`/`Range` | 🟢 | Unit tests pass |
 | core | `Mat` (minimal) | 🟢 | Unit tests pass |
 | core | Arithmetic `add`/`subtract`/`absdiff`/`multiply`/`divide`/`addWeighted` | 🟢 | Unit + golden tests pass |
-| core | `compare` (masks) + `bitwise_and`/`or`/`xor`/`not` | 🟢 | Unit tests pass |
-| core | Golden test harness (spec loader + comparator) | 🟢 | `core::add` golden passes |
+| core | `compare` (masks) + `bitwise_and`/`or`/`xor`/`not` + element-wise `min`/`max` | 🟢 | Unit + golden tests pass |
+| core | `Mat` ROI / `row` / `col` / `row_range` / `col_range` / `adjust_roi` / `reshape` | 🟢 | Unit tests pass |
+| core | `Mat::set_to` / `Mat::convert_to` (saturating, OpenCV work-type exact) | 🟢 | Unit + golden tests pass |
+| core | Reductions `sum`/`mean`/`countNonZero`/`minMaxLoc`/`norm`/`meanStdDev` | 🟢 | Unit tests pass |
+| core | Golden test harness (spec loader + comparator) | 🟢 | `add`/`min`/`max`/`convert_to` goldens pass |
 | core | CI (fmt + clippy + test) | 🟢 | Workflow defined |
 | … (updated row-by-row as work proceeds) | | | |
 

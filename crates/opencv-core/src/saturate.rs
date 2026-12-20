@@ -2,12 +2,23 @@
 //!
 //! Mirrors `core/include/opencv2/core/saturate.hpp`.
 
-/// Round-half-away-from-zero, corresponding to the scalar implementation of OpenCV
-/// `cvRound`.
+/// Round-half-away-from-zero in `f64` precision, corresponding to OpenCV `cvRound(double)`.
 ///
-/// OpenCV scalar path: `(int)(value + (value >= 0 ? 0.5 : -0.5))`.
+/// OpenCV scalar path: `(int)(value + (value >= 0 ? 0.5 : -0.5))`, with the addition done
+/// in `double`.
 #[inline]
 pub fn cv_round(value: f64) -> i32 {
+    (value + if value >= 0.0 { 0.5 } else { -0.5 }) as i32
+}
+
+/// Round-half-away-from-zero in `f32` precision, corresponding to OpenCV `cvRound(float)`.
+///
+/// OpenCV has two overloads: `cvRound(float)` adds `0.5f` in single precision, while
+/// `cvRound(double)` adds `0.5` in double precision. `saturate_cast<integer>(float)` uses the
+/// single-precision path, so a `float` source must round in `f32` to be bit-exact (a `f32`
+/// value promoted to `f64` then rounded in `f64` can differ by one ulp at the half boundary).
+#[inline]
+pub fn cv_round_f32(value: f32) -> i32 {
     (value + if value >= 0.0 { 0.5 } else { -0.5 }) as i32
 }
 
@@ -37,15 +48,28 @@ pub trait CastInto<Dst> {
     fn cast_into(self) -> Dst;
 }
 
-// Float source → integer target: round + clamp
-macro_rules! impl_float_to_int {
-    ($src:ty, $dst:ty) => {
-        impl CastInto<$dst> for $src {
+// Float source → integer target: round (in the source's own precision, matching OpenCV's
+// `cvRound(float)` / `cvRound(double)` overloads) then clamp, mirroring
+// `saturate_cast<dst>(float) == saturate_cast<dst>(cvRound(v))`.
+macro_rules! impl_f32_to_int {
+    ($dst:ty) => {
+        impl CastInto<$dst> for f32 {
             #[inline]
             fn cast_into(self) -> $dst {
-                let v = self as f64;
-                let rounded = v + if v >= 0.0 { 0.5 } else { -0.5 };
-                (rounded as i128).clamp(<$dst>::MIN as i128, <$dst>::MAX as i128) as $dst
+                let iv = cv_round_f32(self);
+                (iv as i128).clamp(<$dst>::MIN as i128, <$dst>::MAX as i128) as $dst
+            }
+        }
+    };
+}
+
+macro_rules! impl_f64_to_int {
+    ($dst:ty) => {
+        impl CastInto<$dst> for f64 {
+            #[inline]
+            fn cast_into(self) -> $dst {
+                let iv = cv_round(self);
+                (iv as i128).clamp(<$dst>::MIN as i128, <$dst>::MAX as i128) as $dst
             }
         }
     };
@@ -87,6 +111,18 @@ macro_rules! apply_int_targets {
     };
 }
 
+// Same targets, for single-argument impl macros (the source type is fixed).
+macro_rules! apply_int_targets1 {
+    ($macro:ident) => {
+        $macro!(u8);
+        $macro!(i8);
+        $macro!(u16);
+        $macro!(i16);
+        $macro!(i32);
+        $macro!(u32);
+    };
+}
+
 // Expand over each floating target
 macro_rules! apply_float_targets {
     ($macro:ident, $src:ty) => {
@@ -96,8 +132,8 @@ macro_rules! apply_float_targets {
 }
 
 // —— Float sources ——
-apply_int_targets!(impl_float_to_int, f32);
-apply_int_targets!(impl_float_to_int, f64);
+apply_int_targets1!(impl_f32_to_int);
+apply_int_targets1!(impl_f64_to_int);
 apply_float_targets!(impl_to_float, f32);
 apply_float_targets!(impl_to_float, f64);
 

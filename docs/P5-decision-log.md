@@ -11,6 +11,7 @@
 | D-005 | 2026-12-20 | OpenCV version anchor | 4.10.0 | Adopted |
 | D-006 | 2026-12-20 | Rust toolchain | nightly + `portable_simd` | Adopted |
 | D-008 | 2026-12-20 | Project path | Relocated to pure-ASCII `C:\Users\30353\opencv-rust` (GNU ld can't handle CJK paths) | Adopted |
+| D-009 | 2026-12-20 | `Mat` memory model | `Mat` = header (`rows`/`cols`/`mat_type`/`step`/`data_offset`) + `Arc<Vec<u8>>` full allocation; ROI views share the `Arc` and differ only in `rows`/`cols`/`data_offset`. Supersedes the `Arc<MatBuffer>` sketch in P3 §2. | Adopted |
 
 ## Pending
 

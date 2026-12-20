@@ -447,6 +447,160 @@ fn bitwise_bad_depth(d: Depth) -> CvError {
     ))
 }
 
+/// Element-wise minimum, corresponding to `cv::min` (same-type overload).
+///
+/// Ties resolve to the first argument, matching C++ `std::min` (`(b < a) ? b : a`).
+pub fn min(a: &Mat, b: &Mat) -> CvResult<Mat> {
+    check_binary_args(a, b)?;
+    reject_16f(a)?;
+    let (rows, cols, cn) = (a.rows(), a.cols(), a.channels());
+    let mut out = Mat::zeros(rows, cols, a.mat_type());
+    match a.depth() {
+        Depth::CV_8U => map2(
+            a,
+            b,
+            &mut out,
+            rows,
+            cols,
+            cn,
+            |x: u8, y: u8| if y < x { y } else { x },
+        ),
+        Depth::CV_8S => map2(
+            a,
+            b,
+            &mut out,
+            rows,
+            cols,
+            cn,
+            |x: i8, y: i8| if y < x { y } else { x },
+        ),
+        Depth::CV_16U => map2(
+            a,
+            b,
+            &mut out,
+            rows,
+            cols,
+            cn,
+            |x: u16, y: u16| if y < x { y } else { x },
+        ),
+        Depth::CV_16S => map2(
+            a,
+            b,
+            &mut out,
+            rows,
+            cols,
+            cn,
+            |x: i16, y: i16| if y < x { y } else { x },
+        ),
+        Depth::CV_32S => map2(
+            a,
+            b,
+            &mut out,
+            rows,
+            cols,
+            cn,
+            |x: i32, y: i32| if y < x { y } else { x },
+        ),
+        Depth::CV_32F => map2(
+            a,
+            b,
+            &mut out,
+            rows,
+            cols,
+            cn,
+            |x: f32, y: f32| if y < x { y } else { x },
+        ),
+        Depth::CV_64F => map2(
+            a,
+            b,
+            &mut out,
+            rows,
+            cols,
+            cn,
+            |x: f64, y: f64| if y < x { y } else { x },
+        ),
+        Depth::CV_16F => unreachable!(),
+    }
+    Ok(out)
+}
+
+/// Element-wise maximum, corresponding to `cv::max` (same-type overload).
+///
+/// Ties resolve to the first argument, matching C++ `std::max` (`(a < b) ? b : a`).
+pub fn max(a: &Mat, b: &Mat) -> CvResult<Mat> {
+    check_binary_args(a, b)?;
+    reject_16f(a)?;
+    let (rows, cols, cn) = (a.rows(), a.cols(), a.channels());
+    let mut out = Mat::zeros(rows, cols, a.mat_type());
+    match a.depth() {
+        Depth::CV_8U => map2(
+            a,
+            b,
+            &mut out,
+            rows,
+            cols,
+            cn,
+            |x: u8, y: u8| if x < y { y } else { x },
+        ),
+        Depth::CV_8S => map2(
+            a,
+            b,
+            &mut out,
+            rows,
+            cols,
+            cn,
+            |x: i8, y: i8| if x < y { y } else { x },
+        ),
+        Depth::CV_16U => map2(
+            a,
+            b,
+            &mut out,
+            rows,
+            cols,
+            cn,
+            |x: u16, y: u16| if x < y { y } else { x },
+        ),
+        Depth::CV_16S => map2(
+            a,
+            b,
+            &mut out,
+            rows,
+            cols,
+            cn,
+            |x: i16, y: i16| if x < y { y } else { x },
+        ),
+        Depth::CV_32S => map2(
+            a,
+            b,
+            &mut out,
+            rows,
+            cols,
+            cn,
+            |x: i32, y: i32| if x < y { y } else { x },
+        ),
+        Depth::CV_32F => map2(
+            a,
+            b,
+            &mut out,
+            rows,
+            cols,
+            cn,
+            |x: f32, y: f32| if x < y { y } else { x },
+        ),
+        Depth::CV_64F => map2(
+            a,
+            b,
+            &mut out,
+            rows,
+            cols,
+            cn,
+            |x: f64, y: f64| if x < y { y } else { x },
+        ),
+        Depth::CV_16F => unreachable!(),
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -589,6 +743,20 @@ mod tests {
         assert_eq!(out.at2::<u8>(0, 0, 0), 15);
         assert_eq!(out.at2::<u8>(0, 0, 1), 26);
         assert_eq!(out.at2::<u8>(0, 0, 2), 37);
+    }
+
+    #[test]
+    fn min_max_elementwise() {
+        let a = mat1x3([10u8, 5, 100]);
+        let b = mat1x3([5u8, 10, 200]);
+        let mn = min(&a, &b).unwrap();
+        assert_eq!(mn.at::<u8>(0, 0), 5);
+        assert_eq!(mn.at::<u8>(0, 1), 5);
+        assert_eq!(mn.at::<u8>(0, 2), 100);
+        let mx = max(&a, &b).unwrap();
+        assert_eq!(mx.at::<u8>(0, 0), 10);
+        assert_eq!(mx.at::<u8>(0, 1), 10);
+        assert_eq!(mx.at::<u8>(0, 2), 200);
     }
 
     #[test]

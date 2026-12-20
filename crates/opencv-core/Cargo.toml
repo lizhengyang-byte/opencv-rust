@@ -3,7 +3,7 @@ name = "opencv-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "OpenCV 4.10.0 core 模块的 Rust 1:1 复刻"
+description = "Pure-Rust 1:1 reimplementation of the OpenCV 4.10.0 core module"
 
 [dependencies]
 rayon = "1"

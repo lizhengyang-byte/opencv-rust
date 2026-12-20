@@ -5,13 +5,17 @@
 //! The spec is the single source of truth shared by the (future) C++ oracle generator and
 //! the Rust side; golden files are committed so the test is self-contained.
 
-use opencv_core::mat::{Mat, MatType};
+use opencv_core::mat::{Depth, Mat, MatType};
 use serde::Deserialize;
 use std::fs;
 use std::path::PathBuf;
 
 const REL_TOL: f64 = 1e-5;
 const ABS_TOL: f64 = 1e-6;
+
+fn default_alpha() -> f64 {
+    1.0
+}
 
 #[derive(Debug, Deserialize)]
 struct Spec {
@@ -21,8 +25,29 @@ struct Spec {
     rows: usize,
     cols: usize,
     src1: Vec<f64>,
+    #[serde(default)]
     src2: Vec<f64>,
+    #[serde(default = "default_alpha")]
+    alpha: f64,
+    #[serde(default)]
+    beta: f64,
+    /// Output dtype for `convert_to`; empty means "same as `dtype`".
+    #[serde(default)]
+    dst_dtype: String,
     golden: String,
+}
+
+fn depth_of(dtype: &str) -> Depth {
+    match dtype {
+        "CV_8U" => Depth::CV_8U,
+        "CV_8S" => Depth::CV_8S,
+        "CV_16U" => Depth::CV_16U,
+        "CV_16S" => Depth::CV_16S,
+        "CV_32S" => Depth::CV_32S,
+        "CV_32F" => Depth::CV_32F,
+        "CV_64F" => Depth::CV_64F,
+        other => panic!("unsupported dtype `{other}`"),
+    }
 }
 
 fn mat_from_values(rows: usize, cols: usize, dtype: &str, values: &[f64]) -> Mat {
@@ -31,6 +56,13 @@ fn mat_from_values(rows: usize, cols: usize, dtype: &str, values: &[f64]) -> Mat
             let mut m = Mat::zeros(rows as i32, cols as i32, MatType::CV_8UC1);
             for (i, &v) in values.iter().enumerate() {
                 *m.at_mut::<u8>((i / cols) as i32, (i % cols) as i32) = v as u8;
+            }
+            m
+        }
+        "CV_32S" => {
+            let mut m = Mat::zeros(rows as i32, cols as i32, MatType::CV_32SC1);
+            for (i, &v) in values.iter().enumerate() {
+                *m.at_mut::<i32>((i / cols) as i32, (i % cols) as i32) = v as i32;
             }
             m
         }
@@ -45,17 +77,44 @@ fn mat_from_values(rows: usize, cols: usize, dtype: &str, values: &[f64]) -> Mat
     }
 }
 
-fn run_add(spec: &Spec) -> Mat {
+fn run_binary(spec: &Spec, f: impl Fn(&Mat, &Mat) -> Mat) -> Mat {
     let a = mat_from_values(spec.rows, spec.cols, &spec.dtype, &spec.src1);
     let b = mat_from_values(spec.rows, spec.cols, &spec.dtype, &spec.src2);
-    opencv_core::add(&a, &b).expect("add failed")
+    f(&a, &b)
+}
+
+fn run_convert_to(spec: &Spec) -> Mat {
+    let a = mat_from_values(spec.rows, spec.cols, &spec.dtype, &spec.src1);
+    let dst = if spec.dst_dtype.is_empty() {
+        depth_of(&spec.dtype)
+    } else {
+        depth_of(&spec.dst_dtype)
+    };
+    a.convert_to(dst, spec.alpha, spec.beta)
+        .expect("convert_to failed")
+}
+
+/// The dtype of the produced matrix (convert_to may change depth).
+fn out_dtype(spec: &Spec) -> String {
+    if spec.dst_dtype.is_empty() {
+        spec.dtype.clone()
+    } else {
+        spec.dst_dtype.clone()
+    }
 }
 
 fn compare(spec: &Spec, out: &Mat, golden: &[f64]) {
-    match spec.dtype.as_str() {
+    let dtype = out_dtype(spec);
+    match dtype.as_str() {
         "CV_8U" => {
             for (i, &g) in golden.iter().enumerate() {
                 let got = out.at::<u8>((i / spec.cols) as i32, (i % spec.cols) as i32);
+                assert_eq!(got as f64, g, "bit-exact mismatch at element {i}");
+            }
+        }
+        "CV_32S" => {
+            for (i, &g) in golden.iter().enumerate() {
+                let got = out.at::<i32>((i / spec.cols) as i32, (i % spec.cols) as i32);
                 assert_eq!(got as f64, g, "bit-exact mismatch at element {i}");
             }
         }
@@ -68,7 +127,7 @@ fn compare(spec: &Spec, out: &Mat, golden: &[f64]) {
                 );
             }
         }
-        other => panic!("unsupported dtype `{other}`"),
+        other => panic!("unsupported output dtype `{other}`"),
     }
 }
 
@@ -79,7 +138,7 @@ fn specs_dir() -> PathBuf {
 }
 
 #[test]
-fn golden_add_matches() {
+fn golden_matches() {
     let dir = specs_dir();
     let mut count = 0;
     for entry in fs::read_dir(&dir).expect("read specs dir") {
@@ -92,7 +151,10 @@ fn golden_add_matches() {
         assert_eq!(spec.module, "core");
 
         let out = match spec.function.as_str() {
-            "add" => run_add(&spec),
+            "add" => run_binary(&spec, |a, b| opencv_core::add(a, b).expect("add failed")),
+            "min" => run_binary(&spec, |a, b| opencv_core::min(a, b).expect("min failed")),
+            "max" => run_binary(&spec, |a, b| opencv_core::max(a, b).expect("max failed")),
+            "convert_to" => run_convert_to(&spec),
             other => panic!("unsupported function `{other}`"),
         };
 

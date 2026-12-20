@@ -1,0 +1,10 @@
+{
+  "module": "core",
+  "function": "max",
+  "dtype": "CV_8U",
+  "rows": 1,
+  "cols": 3,
+  "src1": [10, 5, 100],
+  "src2": [5, 10, 200],
+  "golden": "golden/max_8u.json"
+}
