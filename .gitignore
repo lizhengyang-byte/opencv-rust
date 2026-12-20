@@ -1,2 +1,5 @@
 # Rust 构建产物
 /target
+
+# 官方 C++ 参照镜像（大体积，不纳入版本控制）
+/third_party/

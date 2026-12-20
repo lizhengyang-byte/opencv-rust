@@ -1,0 +1,10 @@
+{
+  "module": "core",
+  "function": "sort",
+  "dtype": "CV_8U",
+  "rows": 1,
+  "cols": 3,
+  "src1": [4, 1, 3],
+  "sort_flags": 16,
+  "golden": "golden/sort_desc_8u.json"
+}

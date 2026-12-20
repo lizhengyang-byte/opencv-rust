@@ -1,0 +1,10 @@
+{
+  "module": "core",
+  "function": "dot",
+  "dtype": "CV_8U",
+  "rows": 2,
+  "cols": 2,
+  "src1": [1, 2, 3, 4],
+  "src2": [5, 6, 7, 8],
+  "golden": "golden/dot_8u.json"
+}

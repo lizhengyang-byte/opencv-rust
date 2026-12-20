@@ -330,6 +330,59 @@ pub fn mul_transposed(
     Ok(dst)
 }
 
+/// Dot product of two equally-sized arrays of the same type, corresponding to `cv::Mat::dot`.
+///
+/// The arrays are flattened into `rows * cols * channels` scalar elements in memory order
+/// (matching `Mat::dot`'s `NAryMatIterator` plane iteration). Integer depths accumulate in
+/// `i64` (exact, mirroring OpenCV's SIMD widening dot kernels); floating-point depths
+/// accumulate in `f64` following the scalar `dotProd_` kernel (4-way unrolled groups summed
+/// left-to-right, then the tail).
+pub fn dot(a: &Mat, b: &Mat) -> CvResult<f64> {
+    cv_assert!(a.mat_type() == b.mat_type());
+    cv_assert!(a.rows() == b.rows() && a.cols() == b.cols());
+    let (rows, cols, cn) = (a.rows(), a.cols(), a.channels());
+    let depth = a.depth();
+    let total = rows as usize * cols as usize * cn as usize;
+
+    // Map a flat scalar index (memory order) back to `(row, col, channel)`.
+    let read = |idx: usize| -> (f64, f64) {
+        let p = idx / cn as usize;
+        let ch = (idx % cn as usize) as i32;
+        let r = (p / cols as usize) as i32;
+        let c = (p % cols as usize) as i32;
+        (a.read_f64(r, c, ch), b.read_f64(r, c, ch))
+    };
+
+    match depth {
+        Depth::CV_32F | Depth::CV_64F => {
+            let mut result = 0.0f64;
+            let mut i = 0;
+            while i + 4 <= total {
+                let (a0, b0) = read(i);
+                let (a1, b1) = read(i + 1);
+                let (a2, b2) = read(i + 2);
+                let (a3, b3) = read(i + 3);
+                result += a0 * b0 + a1 * b1 + a2 * b2 + a3 * b3;
+                i += 4;
+            }
+            while i < total {
+                let (a0, b0) = read(i);
+                result += a0 * b0;
+                i += 1;
+            }
+            Ok(result)
+        }
+        _ => {
+            let mut acc: i64 = 0;
+            for i in 0..total {
+                let (a0, b0) = read(i);
+                acc += a0 as i64 * b0 as i64;
+            }
+            Ok(acc as f64)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -469,5 +522,55 @@ mod tests {
         assert_eq!(d.at::<f32>(0, 0), 10.0); // 1*1 + 3*3
         assert_eq!(d.at::<f32>(0, 1), 14.0); // 1*2 + 3*4
         assert_eq!(d.at::<f32>(1, 1), 20.0); // 2*2 + 4*4
+    }
+
+    #[test]
+    fn dot_u8_exact() {
+        let mut a = Mat::zeros(2, 2, MatType::CV_8UC1);
+        let mut b = Mat::zeros(2, 2, MatType::CV_8UC1);
+        for (i, v) in [1u8, 2, 3, 4].iter().enumerate() {
+            *a.at_mut::<u8>((i / 2) as i32, (i % 2) as i32) = *v;
+        }
+        for (i, v) in [5u8, 6, 7, 8].iter().enumerate() {
+            *b.at_mut::<u8>((i / 2) as i32, (i % 2) as i32) = *v;
+        }
+        // 1*5 + 2*6 + 3*7 + 4*8 = 70
+        assert_eq!(dot(&a, &b).unwrap(), 70.0);
+    }
+
+    #[test]
+    fn dot_f32_exact() {
+        let a = mat32f(1, 3, &[1.5, 2.5, 3.5]);
+        let b = mat32f(1, 3, &[2.0, 4.0, 6.0]);
+        // 1.5*2 + 2.5*4 + 3.5*6 = 3 + 10 + 21 = 34
+        assert_eq!(dot(&a, &b).unwrap(), 34.0);
+    }
+
+    #[test]
+    fn dot_signed_8s() {
+        let mut a = Mat::zeros(1, 4, MatType::CV_8SC1);
+        let mut b = Mat::zeros(1, 4, MatType::CV_8SC1);
+        for (i, v) in [-2i8, -1, 0, 3].iter().enumerate() {
+            *a.at_mut::<i8>(0, i as i32) = *v;
+        }
+        for (i, v) in [4i8, 5, -6, 1].iter().enumerate() {
+            *b.at_mut::<i8>(0, i as i32) = *v;
+        }
+        // (-2*4) + (-1*5) + (0*-6) + (3*1) = -8 - 5 + 0 + 3 = -10
+        assert_eq!(dot(&a, &b).unwrap(), -10.0);
+    }
+
+    #[test]
+    fn dot_multi_channel() {
+        let mut a = Mat::zeros(1, 2, MatType::CV_8UC3);
+        let mut b = Mat::zeros(1, 2, MatType::CV_8UC3);
+        for (i, v) in [1u8, 2, 3, 4, 5, 6].iter().enumerate() {
+            *a.at2_mut::<u8>(0, (i / 3) as i32, (i % 3) as i32) = *v;
+        }
+        for (i, v) in [7u8, 8, 9, 10, 11, 12].iter().enumerate() {
+            *b.at2_mut::<u8>(0, (i / 3) as i32, (i % 3) as i32) = *v;
+        }
+        // Flattened: 1*7+2*8+3*9+4*10+5*11+6*12 = 7+16+27+40+55+72 = 217
+        assert_eq!(dot(&a, &b).unwrap(), 217.0);
     }
 }

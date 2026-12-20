@@ -1,0 +1,11 @@
+{
+  "module": "core",
+  "function": "in_range",
+  "dtype": "CV_8U",
+  "rows": 1,
+  "cols": 4,
+  "src1": [10, 50, 100, 200],
+  "lowerb": 50,
+  "upperb": 150,
+  "golden": "golden/in_range_8u.json"
+}

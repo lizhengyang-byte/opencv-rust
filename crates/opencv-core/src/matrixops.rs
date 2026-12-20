@@ -18,6 +18,13 @@ pub const REDUCE_MAX: i32 = 2;
 pub const REDUCE_MIN: i32 = 3;
 pub const REDUCE_SUM2: i32 = 4;
 
+/// Sort-axis codes, corresponding to OpenCV `SortFlags` (bit 0 selects rows vs. columns).
+pub const SORT_EVERY_ROW: i32 = 0;
+pub const SORT_EVERY_COLUMN: i32 = 1;
+/// Sort-order codes, corresponding to OpenCV `SortFlags` (bit 4 selects descending).
+pub const SORT_ASCENDING: i32 = 0;
+pub const SORT_DESCENDING: i32 = 16;
+
 /// Transpose, corresponding to `cv::transpose(src, dst)`. Swaps the pixel grid `(r, c)` →
 /// `(c, r)` while keeping each pixel's channels together.
 pub fn transpose(src: &Mat) -> CvResult<Mat> {
@@ -284,6 +291,96 @@ fn reduce_impl(src: &Mat, dim: i32, op: i32, ddepth: Depth) -> CvResult<Mat> {
     Ok(dst)
 }
 
+/// Sort each row or column of a single-channel matrix, corresponding to `cv::sort`.
+///
+/// `flags` combines the axis (`SORT_EVERY_ROW = 0` sorts each row; `SORT_EVERY_COLUMN = 1`
+/// sorts each column) with the order (`SORT_ASCENDING = 0`; `SORT_DESCENDING = 16`). The
+/// result is `std::sort`-equivalent (ascending) followed by a reversal for descending. Ties
+/// are broken arbitrarily for equal values, but the resulting value sequence is identical to
+/// OpenCV's.
+pub fn sort(src: &Mat, flags: i32) -> CvResult<Mat> {
+    cv_assert!(src.depth() != Depth::CV_16F);
+    cv_assert!(src.channels() == 1);
+    let sort_rows = (flags & 1) == SORT_EVERY_ROW;
+    let descending = (flags & SORT_DESCENDING) != 0;
+
+    let mut dst = src.clone();
+    let (n, len) = if sort_rows {
+        (src.rows(), src.cols())
+    } else {
+        (src.cols(), src.rows())
+    };
+
+    for i in 0..n {
+        let mut vals: Vec<f64> = (0..len)
+            .map(|j| {
+                let (r, c) = if sort_rows { (i, j) } else { (j, i) };
+                src.read_f64(r, c, 0)
+            })
+            .collect();
+        vals.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        if descending {
+            vals.reverse();
+        }
+        for (j, &v) in vals.iter().enumerate() {
+            let (r, c) = if sort_rows {
+                (i, j as i32)
+            } else {
+                (j as i32, i)
+            };
+            dst.write_from_f64(r, c, 0, v);
+        }
+    }
+    Ok(dst)
+}
+
+/// Sort each row or column of a single-channel matrix and return the index permutation,
+/// corresponding to `cv::sortIdx`. The output is `CV_32S` of the same size as `src`.
+///
+/// `flags` semantics are the same as [`sort`]. The index permutation is well-defined only when
+/// the sorted values are distinct (OpenCV's `std::sort` leaves the order of equal-valued
+/// indices unspecified).
+pub fn sort_idx(src: &Mat, flags: i32) -> CvResult<Mat> {
+    cv_assert!(src.depth() != Depth::CV_16F);
+    cv_assert!(src.channels() == 1);
+    let sort_rows = (flags & 1) == SORT_EVERY_ROW;
+    let descending = (flags & SORT_DESCENDING) != 0;
+
+    let mut dst = Mat::zeros(src.rows(), src.cols(), MatType::CV_32SC1);
+    let (n, len) = if sort_rows {
+        (src.rows(), src.cols())
+    } else {
+        (src.cols(), src.rows())
+    };
+
+    for i in 0..n {
+        let vals: Vec<f64> = (0..len)
+            .map(|j| {
+                let (r, c) = if sort_rows { (i, j) } else { (j, i) };
+                src.read_f64(r, c, 0)
+            })
+            .collect();
+        let mut idx: Vec<i32> = (0..len).collect();
+        idx.sort_by(|&a, &b| {
+            vals[a as usize]
+                .partial_cmp(&vals[b as usize])
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        if descending {
+            idx.reverse();
+        }
+        for (j, &v) in idx.iter().enumerate() {
+            let (r, c) = if sort_rows {
+                (i, j as i32)
+            } else {
+                (j as i32, i)
+            };
+            *dst.at_mut::<i32>(r, c) = v;
+        }
+    }
+    Ok(dst)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -505,5 +602,58 @@ mod tests {
         // SUM of 8U with dtype < 0 resolves to 8U output, which OpenCV rejects.
         let m = mat8u(2, 2, &[1, 2, 3, 4]);
         assert!(reduce(&m, 0, REDUCE_SUM, -1).is_err());
+    }
+
+    #[test]
+    fn sort_rows_ascending() {
+        // [[4,1],[3,2]] → each row sorted → [[1,4],[2,3]].
+        let m = mat8u(2, 2, &[4, 1, 3, 2]);
+        let out = sort(&m, SORT_EVERY_ROW | SORT_ASCENDING).unwrap();
+        assert_eq!(out.at::<u8>(0, 0), 1);
+        assert_eq!(out.at::<u8>(0, 1), 4);
+        assert_eq!(out.at::<u8>(1, 0), 2);
+        assert_eq!(out.at::<u8>(1, 1), 3);
+    }
+
+    #[test]
+    fn sort_rows_descending() {
+        let m = mat8u(2, 2, &[4, 1, 3, 2]);
+        let out = sort(&m, SORT_EVERY_ROW | SORT_DESCENDING).unwrap();
+        assert_eq!(out.at::<u8>(0, 0), 4);
+        assert_eq!(out.at::<u8>(0, 1), 1);
+        assert_eq!(out.at::<u8>(1, 0), 3);
+        assert_eq!(out.at::<u8>(1, 1), 2);
+    }
+
+    #[test]
+    fn sort_columns_ascending() {
+        // [[4,1],[3,2]] → each column sorted → [[3,1],[4,2]].
+        let m = mat8u(2, 2, &[4, 1, 3, 2]);
+        let out = sort(&m, SORT_EVERY_COLUMN | SORT_ASCENDING).unwrap();
+        assert_eq!(out.at::<u8>(0, 0), 3);
+        assert_eq!(out.at::<u8>(0, 1), 1);
+        assert_eq!(out.at::<u8>(1, 0), 4);
+        assert_eq!(out.at::<u8>(1, 1), 2);
+    }
+
+    #[test]
+    fn sort_idx_rows_distinct() {
+        // [30, 10, 20] → sorted ascending indices [1, 2, 0].
+        let m = mat8u(1, 3, &[30, 10, 20]);
+        let out = sort_idx(&m, SORT_EVERY_ROW | SORT_ASCENDING).unwrap();
+        assert_eq!(out.depth(), Depth::CV_32S);
+        assert_eq!(out.at::<i32>(0, 0), 1);
+        assert_eq!(out.at::<i32>(0, 1), 2);
+        assert_eq!(out.at::<i32>(0, 2), 0);
+    }
+
+    #[test]
+    fn sort_idx_descending() {
+        // [30, 10, 20] → descending indices [0, 2, 1].
+        let m = mat8u(1, 3, &[30, 10, 20]);
+        let out = sort_idx(&m, SORT_EVERY_ROW | SORT_DESCENDING).unwrap();
+        assert_eq!(out.at::<i32>(0, 0), 0);
+        assert_eq!(out.at::<i32>(0, 1), 2);
+        assert_eq!(out.at::<i32>(0, 2), 1);
     }
 }

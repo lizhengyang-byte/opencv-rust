@@ -77,6 +77,19 @@ struct Spec {
     /// Optional third operand for `gemm` (`C` in `alpha*A*B + beta*C`).
     #[serde(default)]
     src3: Vec<f64>,
+    /// Scalar lower bound for `in_range` (broadcast as `Scalar::all`).
+    #[serde(default)]
+    lowerb: f64,
+    /// Scalar upper bound for `in_range` (broadcast as `Scalar::all`).
+    #[serde(default)]
+    upperb: f64,
+    /// Output (LUT) depth for `lut`.
+    #[serde(default)]
+    lut_dtype: String,
+    /// Sort flags for `sort` / `sort_idx` (SORT_EVERY_ROW=0, SORT_EVERY_COLUMN=1,
+    /// SORT_DESCENDING=16).
+    #[serde(default)]
+    sort_flags: i32,
     golden: String,
 }
 
@@ -262,11 +275,58 @@ fn run_mul_transposed(spec: &Spec) -> Mat {
         .expect("mul_transposed failed")
 }
 
+fn run_dot(spec: &Spec) -> Mat {
+    let a = mat_from_values(spec.rows, spec.cols, &spec.dtype, &spec.src1);
+    let b = mat_from_values(spec.rows, spec.cols, &spec.dtype, &spec.src2);
+    let v = opencv_core::dot(&a, &b).expect("dot failed");
+    let mut out = Mat::zeros(1, 1, MatType::CV_64FC1);
+    *out.at_mut::<f64>(0, 0) = v;
+    out
+}
+
+fn run_in_range(spec: &Spec) -> Mat {
+    let a = mat_from_values(spec.rows, spec.cols, &spec.dtype, &spec.src1);
+    let lo = opencv_core::RangeBound::Scalar(opencv_core::types::Scalar::all(spec.lowerb));
+    let hi = opencv_core::RangeBound::Scalar(opencv_core::types::Scalar::all(spec.upperb));
+    opencv_core::in_range(&a, &lo, &hi).expect("in_range failed")
+}
+
+fn run_lut(spec: &Spec) -> Mat {
+    let a = mat_from_values(spec.rows, spec.cols, &spec.dtype, &spec.src1);
+    let lut_dtype = if spec.lut_dtype.is_empty() {
+        spec.dtype.clone()
+    } else {
+        spec.lut_dtype.clone()
+    };
+    let table = mat_from_values(1, 256, &lut_dtype, &spec.src2);
+    opencv_core::lut(&a, &table).expect("lut failed")
+}
+
+fn run_sort(spec: &Spec) -> Mat {
+    let a = mat_from_values(spec.rows, spec.cols, &spec.dtype, &spec.src1);
+    opencv_core::sort(&a, spec.sort_flags).expect("sort failed")
+}
+
+fn run_sort_idx(spec: &Spec) -> Mat {
+    let a = mat_from_values(spec.rows, spec.cols, &spec.dtype, &spec.src1);
+    opencv_core::sort_idx(&a, spec.sort_flags).expect("sort_idx failed")
+}
+
 /// The dtype of the produced matrix (convert_to / reduce / normalize / mul_transposed may
 /// change depth).
 fn out_dtype(spec: &Spec) -> String {
     match spec.function.as_str() {
         "reduce" | "normalize" => dtype_of_code(spec.dtype_code, &spec.dtype),
+        "in_range" => "CV_8U".to_string(),
+        "sort_idx" => "CV_32S".to_string(),
+        "dot" => "CV_64F".to_string(),
+        "lut" => {
+            if spec.lut_dtype.is_empty() {
+                spec.dtype.clone()
+            } else {
+                spec.lut_dtype.clone()
+            }
+        }
         "mul_transposed" => {
             let base = if spec.dtype_code < 0 {
                 spec.dtype.clone()
@@ -297,6 +357,7 @@ fn out_cols(spec: &Spec) -> usize {
     }
     match spec.function.as_str() {
         "reduce" if spec.dim == 1 => 1,
+        "dot" => 1,
         "gemm" => {
             if spec.rhs_cols == 0 {
                 spec.cols
@@ -439,6 +500,11 @@ fn golden_matches() {
             }),
             "gemm" => run_gemm(&spec),
             "mul_transposed" => run_mul_transposed(&spec),
+            "dot" => run_dot(&spec),
+            "in_range" => run_in_range(&spec),
+            "lut" => run_lut(&spec),
+            "sort" => run_sort(&spec),
+            "sort_idx" => run_sort_idx(&spec),
             other => panic!("unsupported function `{other}`"),
         };
 
@@ -459,6 +525,7 @@ fn golden_matches() {
                         spec.rhs_cols
                     })
             }
+            "dot" => 1,
             "reduce" => {
                 if spec.dim == 0 {
                     spec.cols

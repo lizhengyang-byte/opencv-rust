@@ -13,7 +13,8 @@ Status legend: ⬜ not started / 🟡 in progress / 🟢 done
 - 🟢 T-007 Implement base types `Scalar`/`Point`/`Rect`/`Size`/`Vec`/`Range`
 - 🟢 T-008 Implement minimal `Mat` (creation / access / stride / channels)
 - 🟢 T-009 Golden test framework: spec loader + comparator + minimal `core::add` sample
-- ⬜ T-010 Pull the official C++ source (tag 4.10) + `opencv_extra/testdata` script
+- 🟢 T-010 Pull the official C++ source (tag 4.10.0, commit `71d3237`) into `third_party/opencv`
+- ⬜ T-010b Pull `opencv_extra` testdata (image/param goldens for `imgcodecs`/`videoio`/`dnn` etc.)
 - 🟢 T-011 CI: fmt + clippy + tests
 
 ## M1 · core (in progress)
@@ -33,6 +34,10 @@ Status legend: ⬜ not started / 🟡 in progress / 🟢 done
 - 🟢 T-109 Channel + geometric data movement: `split` / `merge` / `mixChannels` / `flip` /
   `rotate` / `repeat`
 - 🟢 T-110 `normalize` / `reduce` (scale-shift and dimension reductions)
+- 🟢 T-111 `dot` (dot product, integer `i64` accumulation / float `f64` accumulation)
+- 🟢 T-112 `in_range` (scalar/array bounds mask) + `RangeBound` bound enum
+- 🟢 T-113 `lut` (8-bit look-up table, single-/per-channel, any LUT depth)
+- 🟢 T-114 `sort` / `sort_idx` (per-row/per-column, ascending/descending)
 
 ## M2 · imgproc (placeholder)
 

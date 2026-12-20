@@ -5,9 +5,11 @@
 //! `saturate_cast`) instead of wrapping; floating-point results are computed in floating
 //! point. `CV_16F` (half precision) is not implemented yet.
 
+use crate::cv_assert;
 use crate::error::{CvError, CvResult};
 use crate::mat::{Depth, Mat, MatType};
 use crate::saturate::SaturateCast;
+use crate::types::Scalar;
 
 // ================= saturating element trait =================
 
@@ -638,6 +640,128 @@ pub fn max(a: &Mat, b: &Mat) -> CvResult<Mat> {
     Ok(out)
 }
 
+// ================= inRange =================
+
+/// A bound for [`in_range`], corresponding to the `InputArray` bounds of `cv::inRange`: either
+/// a broadcast [`Scalar`] or an array of the same size and type as the source.
+#[derive(Debug, Clone)]
+pub enum RangeBound<'a> {
+    /// A scalar bound broadcast to every element (one component per channel).
+    Scalar(Scalar),
+    /// An array bound, compared element-wise (same size and type as the source).
+    Array(&'a Mat),
+}
+
+/// Checks whether each element lies between two bounds, corresponding to `cv::inRange`:
+/// `dst[i] = lowerb[i] <= src[i] <= upperb[i]` (both comparisons inclusive).
+///
+/// The output is a single-channel `CV_8U` mask (`255` where in range, `0` otherwise); for a
+/// multi-channel source every channel must satisfy the bound (the per-channel results are
+/// AND-ed). Both bounds must be scalars or both arrays, matching OpenCV's
+/// `CV_Assert(lbScalar == ubScalar)`.
+///
+/// Scalar bounds are converted to the source depth exactly like OpenCV: for integer depths
+/// below `CV_32S` both bounds are first rounded to `i32` (`saturate_cast<i32>`) and a channel
+/// whose range is empty (`lowerb > upperb`, or a bound outside the source's representable
+/// range) yields no in-range pixels; otherwise the rounded values are used. Float bounds are
+/// compared in the source's precision.
+pub fn in_range(src: &Mat, lowerb: &RangeBound<'_>, upperb: &RangeBound<'_>) -> CvResult<Mat> {
+    cv_assert!(!src.empty());
+    cv_assert!(src.depth() != Depth::CV_16F);
+    let (rows, cols, cn) = (src.rows(), src.cols(), src.channels());
+    let depth = src.depth();
+
+    // Scalar mode pre-converts the bounds once; array mode reads them lazily per element.
+    let scalar_bounds: Option<([f64; 4], [f64; 4])> = match (lowerb, upperb) {
+        (RangeBound::Scalar(l), RangeBound::Scalar(u)) => Some(convert_scalar_pair(*l, *u, depth)),
+        (RangeBound::Array(l), RangeBound::Array(u)) => {
+            cv_assert!(l.rows() == rows && l.cols() == cols && l.mat_type() == src.mat_type());
+            cv_assert!(u.rows() == rows && u.cols() == cols && u.mat_type() == src.mat_type());
+            None
+        }
+        _ => {
+            return Err(CvError::unmatched_sizes(
+                "lower and upper bounds must both be scalars or both be arrays",
+            ))
+        }
+    };
+
+    let mut dst = Mat::zeros(rows, cols, MatType::CV_8UC1);
+    for r in 0..rows {
+        for c in 0..cols {
+            let mut inr = true;
+            for ch in 0..cn {
+                let v = src.read_f64(r, c, ch);
+                let (lo, hi) = match &scalar_bounds {
+                    Some((lo, hi)) => (lo[ch as usize], hi[ch as usize]),
+                    None => {
+                        let l = match lowerb {
+                            RangeBound::Array(m) => m.read_f64(r, c, ch),
+                            _ => unreachable!("array mode"),
+                        };
+                        let u = match upperb {
+                            RangeBound::Array(m) => m.read_f64(r, c, ch),
+                            _ => unreachable!("array mode"),
+                        };
+                        (l, u)
+                    }
+                };
+                if !(lo <= v && v <= hi) {
+                    inr = false;
+                }
+            }
+            if inr {
+                *dst.at_mut::<u8>(r, c) = 255;
+            }
+        }
+    }
+    Ok(dst)
+}
+
+/// Convert a scalar `(lowerb, upperb)` pair to the source depth's comparison precision (see
+/// [`in_range`]). Sub-`CV_32S` integer depths clamp an empty or out-of-range channel to the
+/// empty sentinel `(minval + 1, minval)`, mirroring OpenCV's `minval+1, minval` empty range.
+fn convert_scalar_pair(lb: Scalar, ub: Scalar, depth: Depth) -> ([f64; 4], [f64; 4]) {
+    let mut lo = [0.0f64; 4];
+    let mut hi = [0.0f64; 4];
+    for (k, &l) in lb.0.iter().enumerate() {
+        let u = ub.0[k];
+        let (l, u) = match depth {
+            Depth::CV_8U | Depth::CV_8S | Depth::CV_16U | Depth::CV_16S => {
+                let il = l.saturate_cast::<i32>();
+                let iu = u.saturate_cast::<i32>();
+                let (minval, maxval) = depth_range(depth);
+                if il > iu || il > maxval || iu < minval {
+                    ((minval + 1) as f64, minval as f64)
+                } else {
+                    (il as f64, iu as f64)
+                }
+            }
+            Depth::CV_32S => (
+                l.saturate_cast::<i32>() as f64,
+                u.saturate_cast::<i32>() as f64,
+            ),
+            Depth::CV_32F => ((l as f32) as f64, (u as f32) as f64),
+            Depth::CV_64F => (l, u),
+            Depth::CV_16F => unreachable!("CV_16F is not supported"),
+        };
+        lo[k] = l;
+        hi[k] = u;
+    }
+    (lo, hi)
+}
+
+/// The inclusive representable range `[min, max]` of an integer depth.
+fn depth_range(depth: Depth) -> (i32, i32) {
+    match depth {
+        Depth::CV_8U => (0, 255),
+        Depth::CV_8S => (-128, 127),
+        Depth::CV_16U => (0, 65535),
+        Depth::CV_16S => (-32768, 32767),
+        _ => unreachable!("depth_range is only called for sub-CV_32S depths"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -801,5 +925,97 @@ mod tests {
         let a = Mat::zeros(2, 2, MatType::CV_8UC1);
         let b = Mat::zeros(3, 3, MatType::CV_8UC1);
         assert!(add(&a, &b).is_err());
+    }
+
+    #[test]
+    fn in_range_scalar_u8() {
+        let mut m = Mat::zeros(1, 4, MatType::CV_8UC1);
+        for (i, v) in [10u8, 50, 100, 200].iter().enumerate() {
+            *m.at_mut::<u8>(0, i as i32) = *v;
+        }
+        let out = in_range(
+            &m,
+            &RangeBound::Scalar(Scalar::all(50.0)),
+            &RangeBound::Scalar(Scalar::all(150.0)),
+        )
+        .unwrap();
+        assert_eq!(out.mat_type(), MatType::CV_8UC1);
+        assert_eq!(out.at::<u8>(0, 0), 0);
+        assert_eq!(out.at::<u8>(0, 1), 255);
+        assert_eq!(out.at::<u8>(0, 2), 255);
+        assert_eq!(out.at::<u8>(0, 3), 0);
+    }
+
+    #[test]
+    fn in_range_inclusive_bounds() {
+        let mut m = Mat::zeros(1, 3, MatType::CV_8UC1);
+        for (i, v) in [0u8, 128, 255].iter().enumerate() {
+            *m.at_mut::<u8>(0, i as i32) = *v;
+        }
+        let out = in_range(
+            &m,
+            &RangeBound::Scalar(Scalar::all(0.0)),
+            &RangeBound::Scalar(Scalar::all(255.0)),
+        )
+        .unwrap();
+        assert_eq!(out.at::<u8>(0, 0), 255);
+        assert_eq!(out.at::<u8>(0, 1), 255);
+        assert_eq!(out.at::<u8>(0, 2), 255);
+    }
+
+    #[test]
+    fn in_range_scalar_out_of_range_is_empty() {
+        // lowerb 300 saturates to i32 300 > 255 → empty range.
+        let mut m = Mat::zeros(1, 3, MatType::CV_8UC1);
+        for (i, v) in [0u8, 128, 255].iter().enumerate() {
+            *m.at_mut::<u8>(0, i as i32) = *v;
+        }
+        let out = in_range(
+            &m,
+            &RangeBound::Scalar(Scalar::all(300.0)),
+            &RangeBound::Scalar(Scalar::all(400.0)),
+        )
+        .unwrap();
+        for i in 0..3 {
+            assert_eq!(out.at::<u8>(0, i), 0);
+        }
+    }
+
+    #[test]
+    fn in_range_array_bounds() {
+        let mut m = Mat::zeros(1, 3, MatType::CV_8UC1);
+        let mut lo = Mat::zeros(1, 3, MatType::CV_8UC1);
+        let mut hi = Mat::zeros(1, 3, MatType::CV_8UC1);
+        for (i, v) in [5u8, 10, 35].iter().enumerate() {
+            *m.at_mut::<u8>(0, i as i32) = *v;
+        }
+        for (i, v) in [0u8, 10, 10].iter().enumerate() {
+            *lo.at_mut::<u8>(0, i as i32) = *v;
+        }
+        for (i, v) in [10u8, 10, 15].iter().enumerate() {
+            *hi.at_mut::<u8>(0, i as i32) = *v;
+        }
+        let out = in_range(&m, &RangeBound::Array(&lo), &RangeBound::Array(&hi)).unwrap();
+        assert_eq!(out.at::<u8>(0, 0), 255); // 0 <= 5 <= 10
+        assert_eq!(out.at::<u8>(0, 1), 255); // 10 <= 10 <= 10
+        assert_eq!(out.at::<u8>(0, 2), 0); // 10 <= 35 <= 15 false
+    }
+
+    #[test]
+    fn in_range_multi_channel_requires_all() {
+        let mut m = Mat::zeros(1, 2, MatType::CV_8UC3);
+        // pixel 0: (10, 20, 30) all in [0, 100]; pixel 1: (10, 200, 30) channel 1 out.
+        for (i, v) in [10u8, 20, 30, 10, 200, 30].iter().enumerate() {
+            *m.at2_mut::<u8>(0, (i / 3) as i32, (i % 3) as i32) = *v;
+        }
+        let out = in_range(
+            &m,
+            &RangeBound::Scalar(Scalar::all(0.0)),
+            &RangeBound::Scalar(Scalar::all(100.0)),
+        )
+        .unwrap();
+        assert_eq!(out.mat_type(), MatType::CV_8UC1);
+        assert_eq!(out.at::<u8>(0, 0), 255);
+        assert_eq!(out.at::<u8>(0, 1), 0);
     }
 }

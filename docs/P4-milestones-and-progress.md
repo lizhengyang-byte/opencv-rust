@@ -20,8 +20,8 @@ Status legend: ⬜ not started / 🟡 in progress / 🟢 done
 - Current status: 🟡 in progress (M0 foundations complete; arithmetic/compare/bitwise/min/max,
   `Mat` ROI + `set_to`/`convert_to`, reductions, element-wise math, matrix ops (LU/Cholesky),
   channel/geometric ops (`split`/`merge`/`mixChannels`/`flip`/`rotate`/`repeat`),
-  `normalize`/`reduce`, and `gemm`/`mul_transposed` added; 125 unit tests + 45 golden specs
-  passing)
+  `normalize`/`reduce`, `in_range`/`lut`, `sort`/`sort_idx`/`dot`, and `gemm`/`mul_transposed`
+  added; 143 unit tests + 59 golden specs passing)
 
 ## Module-level progress status table (living document)
 
@@ -35,12 +35,15 @@ Status legend: ⬜ not started / 🟡 in progress / 🟢 done
 | core | `Mat` (minimal) | 🟢 | Unit tests pass |
 | core | Arithmetic `add`/`subtract`/`absdiff`/`multiply`/`divide`/`addWeighted` | 🟢 | Unit + golden tests pass |
 | core | `compare` (masks) + `bitwise_and`/`or`/`xor`/`not` + element-wise `min`/`max` | 🟢 | Unit + golden tests pass |
+| core | `in_range` (scalar/array bounds mask) + `RangeBound` | 🟢 | Unit + golden tests pass |
 | core | `Mat` ROI / `row` / `col` / `row_range` / `col_range` / `adjust_roi` / `reshape` | 🟢 | Unit tests pass |
 | core | `Mat::set_to` / `Mat::convert_to` (saturating, OpenCV work-type exact) | 🟢 | Unit + golden tests pass |
+| core | `lut` (per-channel lookup table) | 🟢 | Unit + golden tests pass |
 | core | Reductions `sum`/`mean`/`countNonZero`/`minMaxLoc`/`norm`/`meanStdDev` | 🟢 | Unit tests pass |
 | core | Element-wise math `exp`/`log`/`sqrt`/`pow`/`abs`/`magnitude`/`phase`/`cart_to_polar`/`polar_to_cart` | 🟢 | Unit + golden tests pass |
 | core | Matrix ops `transpose`/`setIdentity`/`trace`/`completeSymm`/`determinant`/`invert`/`solve` (LU + Cholesky) | 🟢 | Unit + golden tests pass |
-| core | `gemm` / `mul_transposed` (real 32F/64F, bit-exact small-matrix kernels) | 🟢 | Unit + golden tests pass |
+| core | `sort` / `sort_idx` (per-row/per-column, ascending/descending) | 🟢 | Unit + golden tests pass |
+| core | `gemm` / `mul_transposed` / `dot` (real 32F/64F, bit-exact small-matrix kernels) | 🟢 | Unit + golden tests pass |
 | core | Channel + geometric `split`/`merge`/`mixChannels`/`flip`/`rotate`/`repeat` | 🟢 | Unit + golden tests pass |
 | core | `normalize` (MINMAX/L1/L2/INF) + `reduce` (SUM/AVG/MAX/MIN/SUM2) + `minMaxIdx` | 🟢 | Unit + golden tests pass |
 | core | Golden test harness (spec loader + comparator) | 🟢 | `add`/`min`/`max`/`convert_to` + math + matrix goldens pass |

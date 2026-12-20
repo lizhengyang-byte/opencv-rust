@@ -1,0 +1,11 @@
+{
+  "module": "core",
+  "function": "in_range",
+  "dtype": "CV_32F",
+  "rows": 1,
+  "cols": 4,
+  "src1": [1.5, 2.5, 3.5, 4.5],
+  "lowerb": 2.0,
+  "upperb": 4.0,
+  "golden": "golden/in_range_32f.json"
+}
