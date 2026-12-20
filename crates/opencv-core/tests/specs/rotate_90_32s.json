@@ -1,0 +1,11 @@
+{
+  "module": "core",
+  "function": "rotate",
+  "dtype": "CV_32S",
+  "rows": 2,
+  "cols": 3,
+  "src1": [1, 2, 3, 4, 5, 6],
+  "rotate_code": 0,
+  "dst_cols": 2,
+  "golden": "golden/rotate_90_32s.json"
+}

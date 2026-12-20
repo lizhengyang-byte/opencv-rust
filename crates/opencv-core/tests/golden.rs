@@ -43,6 +43,12 @@ struct Spec {
     /// Decomposition method for `invert` / `solve` (default `DECOMP_LU` = 0).
     #[serde(default)]
     method: i32,
+    /// Axis code for `flip` (0 = horizontal, >0 = vertical, <0 = both).
+    #[serde(default)]
+    flip_code: i32,
+    /// Rotation code for `rotate` (0/1/2 = 90° CW / 180° / 90° CCW).
+    #[serde(default)]
+    rotate_code: i32,
     /// Number of columns of `src2` for `solve` (default: `cols`).
     #[serde(default)]
     rhs_cols: usize,
@@ -268,6 +274,12 @@ fn golden_matches() {
             }),
             "transpose" => run_unary(&spec, |a| {
                 opencv_core::transpose(a).expect("transpose failed")
+            }),
+            "flip" => run_unary(&spec, |a| {
+                opencv_core::flip(a, spec.flip_code).expect("flip failed")
+            }),
+            "rotate" => run_unary(&spec, |a| {
+                opencv_core::rotate(a, spec.rotate_code).expect("rotate failed")
             }),
             "invert" => run_unary(&spec, |a| {
                 opencv_core::invert(a, spec.method)

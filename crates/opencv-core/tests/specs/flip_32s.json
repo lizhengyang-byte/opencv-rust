@@ -1,0 +1,10 @@
+{
+  "module": "core",
+  "function": "flip",
+  "dtype": "CV_32S",
+  "rows": 2,
+  "cols": 3,
+  "src1": [1, 2, 3, 4, 5, 6],
+  "flip_code": 1,
+  "golden": "golden/flip_32s.json"
+}

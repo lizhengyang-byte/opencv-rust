@@ -10,6 +10,8 @@
 //! `parallel`.
 
 pub mod arithm;
+pub mod channels;
+pub mod copyops;
 pub mod error;
 pub mod intrin;
 pub mod lapack;
@@ -25,6 +27,10 @@ pub mod types;
 pub use arithm::{
     abs, absdiff, add, add_weighted, bitwise_and, bitwise_not, bitwise_or, bitwise_xor, compare,
     divide, max, min, multiply, CmpOp,
+};
+pub use channels::{merge, mix_channels, split};
+pub use copyops::{
+    flip, repeat, rotate, ROTATE_180, ROTATE_90_CLOCKWISE, ROTATE_90_COUNTERCLOCKWISE,
 };
 pub use lapack::{
     determinant, invert, solve, DECOMP_CHOLESKY, DECOMP_EIG, DECOMP_LU, DECOMP_NORMAL, DECOMP_QR,

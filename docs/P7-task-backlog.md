@@ -30,6 +30,9 @@ Status legend: ⬜ not started / 🟡 in progress / 🟢 done
   `determinant` / `invert` / `solve` (LU + Cholesky, small-matrix closed forms)
 - ⬜ T-107b Matrix ops (part 2): `gemm` / `mul_transposed` (needs `matmul.cpp`)
 - 🟢 T-108 Element-wise math: `exp` / `log` / `sqrt` / `pow` / `abs` / `magnitude` / `phase` / `cart_to_polar` / `polar_to_cart`
+- 🟢 T-109 Channel + geometric data movement: `split` / `merge` / `mixChannels` / `flip` /
+  `rotate` / `repeat`
+- ⬜ T-110 `normalize` / `reduce` (scale-shift and dimension reductions)
 
 ## M2 · imgproc (placeholder)
 

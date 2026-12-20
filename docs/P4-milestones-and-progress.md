@@ -18,10 +18,9 @@ Status legend: ⬜ not started / 🟡 in progress / 🟢 done
 
 - Current milestone: **M1 (core)**
 - Current status: 🟡 in progress (M0 foundations complete; arithmetic/compare/bitwise/min/max,
-  `Mat` ROI + `set_to`/`convert_to`, reductions, element-wise math
-  (`exp`/`log`/`sqrt`/`pow`/`abs`/`magnitude`/`phase`/`cart_to_polar`/`polar_to_cart`), and
-  matrix ops (`transpose`/`setIdentity`/`trace`/`completeSymm`/`determinant`/`invert`/`solve`)
-  added; 92 unit tests + 24 golden specs passing)
+  `Mat` ROI + `set_to`/`convert_to`, reductions, element-wise math, matrix ops (LU/Cholesky),
+  and channel/geometric ops (`split`/`merge`/`mixChannels`/`flip`/`rotate`/`repeat`) added;
+  101 unit tests + 27 golden specs passing)
 
 ## Module-level progress status table (living document)
 
@@ -40,6 +39,7 @@ Status legend: ⬜ not started / 🟡 in progress / 🟢 done
 | core | Reductions `sum`/`mean`/`countNonZero`/`minMaxLoc`/`norm`/`meanStdDev` | 🟢 | Unit tests pass |
 | core | Element-wise math `exp`/`log`/`sqrt`/`pow`/`abs`/`magnitude`/`phase`/`cart_to_polar`/`polar_to_cart` | 🟢 | Unit + golden tests pass |
 | core | Matrix ops `transpose`/`setIdentity`/`trace`/`completeSymm`/`determinant`/`invert`/`solve` (LU + Cholesky) | 🟢 | Unit + golden tests pass |
+| core | Channel + geometric `split`/`merge`/`mixChannels`/`flip`/`rotate`/`repeat` | 🟢 | Unit + golden tests pass |
 | core | Golden test harness (spec loader + comparator) | 🟢 | `add`/`min`/`max`/`convert_to` + math + matrix goldens pass |
 | core | CI (fmt + clippy + test) | 🟢 | Workflow defined |
 | … (updated row-by-row as work proceeds) | | | |
