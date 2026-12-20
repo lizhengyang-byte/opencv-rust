@@ -3,11 +3,10 @@ name = "opencv-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Pure-Rust 1:1 reimplementation of the OpenCV 4.10.0 core module"
+authors.workspace = true
+repository.workspace = true
+description = "Core matrix types, pixel scalar trait, and fundamental operations for opencv-rust"
+keywords.workspace = true
+categories.workspace = true
 
 [dependencies]
-rayon = "1"
-
-[dev-dependencies]
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
