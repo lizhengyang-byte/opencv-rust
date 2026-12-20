@@ -1,0 +1,13 @@
+[package]
+name = "opencv-photo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Computational photography: brightness/contrast, gamma, white balance, denoising and inpainting"
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+opencv-core.workspace = true
