@@ -1,0 +1,13 @@
+[package]
+name = "opencv-calib3d"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Camera calibration and 3D geometry: homography, fundamental matrix, triangulation and undistortion"
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+opencv-core.workspace = true
