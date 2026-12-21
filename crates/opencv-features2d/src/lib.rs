@@ -324,7 +324,7 @@ pub fn detect(src: &Mat<u8>, params: &OrbParams) -> Vec<KeyPoint> {
 /// LCG. The pattern is identical across runs and processes.
 ///
 /// Returns `256` pairs of offsets `((dx1, dy1), (dx2, dy2))` sampled within
-/// `\u00b1half` of the window center.
+/// `±half` of the window center.
 fn brief_pairs(patch_size: usize) -> Vec<((f32, f32), (f32, f32))> {
     let half = (patch_size / 2).max(1) as f32;
     const LCG_MULT: u32 = 1664525;
