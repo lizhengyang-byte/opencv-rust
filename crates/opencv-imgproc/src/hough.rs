@@ -75,7 +75,7 @@ pub fn hough_lines(
             }
         }
     }
-    out.sort_by(|a, b| b.2.cmp(&a.2));
+    out.sort_by_key(|a| std::cmp::Reverse(a.2));
     Ok(out.into_iter().map(|(r, t, _)| (r, t)).collect())
 }
 
@@ -262,7 +262,7 @@ pub fn hough_circles(
         .into_iter()
         .map(|((cx, cy), (v, r))| (v, cx, cy, r))
         .collect();
-    list.sort_by(|a, b| b.0.cmp(&a.0));
+    list.sort_by_key(|a| std::cmp::Reverse(a.0));
 
     let mut kept: Vec<(f64, f64, f64)> = Vec::new();
     for &(v, cx, cy, r) in &list {

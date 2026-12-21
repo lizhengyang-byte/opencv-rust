@@ -3,6 +3,7 @@
 
 use opencv_core::{
     BorderType, CvError, CvResult, ErrorCode, Interpolation, Mat, Point2f, Scalar, ScalarVal, Size,
+    Size2i,
 };
 
 /// Solve a square linear system `A x = b` with partial-pivoting Gaussian elimination.
@@ -179,9 +180,9 @@ pub fn resize(
 /// The returned matrix is `[ [alpha, beta, (1-alpha)*cx - beta*cy],
 /// [-beta, alpha, beta*cx + (1-alpha)*cy] ]` where
 /// `alpha = scale * cos(theta)`, `beta = scale * sin(theta)` and
-/// `theta = angle_deg` converted to radians.
-pub fn get_rotation_matrix_2d(center: Point2f, angle_deg: f64, scale: f64) -> Mat<f64> {
-    let theta = angle_deg.to_radians();
+/// `theta = angle` converted to radians (degrees, OpenCV convention).
+pub fn get_rotation_matrix_2d(center: Point2f, angle: f64, scale: f64) -> Mat<f64> {
+    let theta = angle.to_radians();
     let alpha = scale * theta.cos();
     let beta = scale * theta.sin();
     let cx = center.x as f64;
@@ -201,9 +202,11 @@ pub fn get_rotation_matrix_2d(center: Point2f, angle_deg: f64, scale: f64) -> Ma
 
 /// Estimate a 2x3 affine transform from three point correspondences.
 ///
-/// Solves `dst_i = A src_i + t` for the 2x3 matrix. Returns
-/// [`ErrorCode::OutOfRange`] when the three source points are collinear.
-pub fn get_affine_transform(src: &[Point2f; 3], dst: &[Point2f; 3]) -> CvResult<Mat<f64>> {
+/// Solves `dst_i = A src_i + t` for the 2x3 matrix (two independent 3x3
+/// linear systems, closed-form Gaussian elimination). If the three source
+/// points are collinear (system singular), an identity affine matrix is
+/// returned as a safe fallback.
+pub fn get_affine_transform(src: &[Point2f; 3], dst: &[Point2f; 3]) -> Mat<f64> {
     let mut a_x: Vec<Vec<f64>> = Vec::with_capacity(3);
     let mut a_y: Vec<Vec<f64>> = Vec::with_capacity(3);
     let mut bx = vec![0.0; 3];
@@ -215,20 +218,24 @@ pub fn get_affine_transform(src: &[Point2f; 3], dst: &[Point2f; 3]) -> CvResult<
         bx[i] = dst[i].x as f64;
         by[i] = dst[i].y as f64;
     }
-    let coeff_x = solve_system(&mut a_x, &mut bx)?;
-    let coeff_y = solve_system(&mut a_y, &mut by)?;
+    let Ok(coeff_x) = solve_system(&mut a_x, &mut bx) else {
+        return Mat::from_slice(2, 3, 1, vec![1.0, 0.0, 0.0, 0.0, 1.0, 0.0]).expect("identity affine");
+    };
+    let Ok(coeff_y) = solve_system(&mut a_y, &mut by) else {
+        return Mat::from_slice(2, 3, 1, vec![1.0, 0.0, 0.0, 0.0, 1.0, 0.0]).expect("identity affine");
+    };
     let data = vec![
         coeff_x[0], coeff_x[1], coeff_x[2], coeff_y[0], coeff_y[1], coeff_y[2],
     ];
-    Ok(Mat::from_slice(2, 3, 1, data)?)
+    Mat::from_slice(2, 3, 1, data).expect("affine matrix size")
 }
 
 /// Estimate a 3x3 homography from four point correspondences (DLT).
 ///
 /// Solves the 8 unknowns with `H[2][2] = 1` by Gaussian elimination on the
-/// 8x8 linear system. Returns [`ErrorCode::OutOfRange`] when the system is
-/// singular.
-pub fn get_perspective_transform(src: &[Point2f; 4], dst: &[Point2f; 4]) -> CvResult<Mat<f64>> {
+/// 8x8 linear system. If the system is singular, a 3x3 identity homography
+/// is returned as a safe fallback.
+pub fn get_perspective_transform(src: &[Point2f; 4], dst: &[Point2f; 4]) -> Mat<f64> {
     let n = 8;
     let mut a = vec![vec![0.0; n]; n];
     let mut b = vec![0.0; n];
@@ -250,9 +257,11 @@ pub fn get_perspective_transform(src: &[Point2f; 4], dst: &[Point2f; 4]) -> CvRe
         a[2 * i + 1][7] = -y * yp;
         b[2 * i + 1] = yp;
     }
-    let w = solve_system(&mut a, &mut b)?;
+    let Ok(w) = solve_system(&mut a, &mut b) else {
+        return Mat::<f64>::eye(3);
+    };
     let data = vec![w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], 1.0];
-    Ok(Mat::from_slice(3, 3, 1, data)?)
+    Mat::from_slice(3, 3, 1, data).expect("homography matrix size")
 }
 
 /// Invert a 2x3 affine transform matrix.
@@ -288,7 +297,7 @@ pub fn invert_affine_transform(m: &Mat<f64>) -> CvResult<Mat<f64>> {
     let t1 = -(a11 * c + a12 * f);
     let t2 = -(a21 * c + a22 * f);
     let data = vec![a11, a12, t1, a21, a22, t2];
-    Ok(Mat::from_slice(2, 3, 1, data)?)
+    Mat::from_slice(2, 3, 1, data)
 }
 
 /// Invert a 3x3 matrix using Gaussian elimination against the identity.
@@ -347,7 +356,7 @@ fn invert_matrix_3x3(m: &Mat<f64>) -> CvResult<Mat<f64>> {
             data[r * 3 + c] = aug[r][3 + c] / piv;
         }
     }
-    Ok(Mat::from_slice(3, 3, 1, data)?)
+    Mat::from_slice(3, 3, 1, data)
 }
 
 /// Warp an image with an inverse affine transform.
@@ -359,7 +368,7 @@ fn invert_matrix_3x3(m: &Mat<f64>) -> CvResult<Mat<f64>> {
 pub fn warp_affine(
     src: &Mat<u8>,
     m: &Mat<f64>,
-    dsize: Size<i32>,
+    dsize: Size2i,
     interpolation: Interpolation,
     border: BorderType,
     border_value: ScalarVal,
@@ -407,7 +416,7 @@ pub fn warp_affine(
 pub fn warp_perspective(
     src: &Mat<u8>,
     m: &Mat<f64>,
-    dsize: Size<i32>,
+    dsize: Size2i,
     interpolation: Interpolation,
     border: BorderType,
     border_value: ScalarVal,
@@ -435,6 +444,63 @@ pub fn warp_perspective(
             }
             let x = (hinv.at(0, 0, 0) * u + hinv.at(0, 1, 0) * v + hinv.at(0, 2, 0)) / denom;
             let y = (hinv.at(1, 0, 0) * u + hinv.at(1, 1, 0) * v + hinv.at(1, 2, 0)) / denom;
+            let pixel = match interpolation {
+                Interpolation::Nearest => sample_nearest(src, x, y, border, border_value),
+                Interpolation::Linear => sample_bilinear(src, x, y, border, border_value),
+                Interpolation::Cubic | Interpolation::Area | Interpolation::Lanczos4 => {
+                    return Err(CvError::with_code(
+                        ErrorCode::NotImplemented,
+                        "only Nearest and Linear interpolation are implemented",
+                    ));
+                }
+            };
+            for (ch, v) in pixel.into_iter().enumerate() {
+                *out.at_mut(r, c, ch) = v;
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Apply a generic geometric remapping to an image.
+///
+/// For every destination pixel `(r, c)`, `map_x`/`map_y` give the source
+/// coordinate `(x, y)` that samples `src`; the pixel is read with the chosen
+/// interpolation. Out-of-bounds source pixels follow `border`, and
+/// `BorderType::Constant` fills with `border_value`. The output size equals
+/// the size of the maps. `Cubic`, `Area` and `Lanczos4` interpolation return
+/// [`ErrorCode::NotImplemented`].
+pub fn remap(
+    src: &Mat<u8>,
+    map_x: &Mat<f32>,
+    map_y: &Mat<f32>,
+    interpolation: Interpolation,
+    border: BorderType,
+    border_value: ScalarVal,
+) -> CvResult<Mat<u8>> {
+    if src.is_empty() {
+        return Err(CvError::with_code(ErrorCode::BadSize, "source image is empty"));
+    }
+    if map_x.is_empty() || map_y.is_empty() {
+        return Err(CvError::with_code(ErrorCode::BadSize, "remap maps are empty"));
+    }
+    if map_x.rows() != map_y.rows()
+        || map_x.cols() != map_y.cols()
+        || map_x.channels() != 1
+        || map_y.channels() != 1
+    {
+        return Err(CvError::with_code(
+            ErrorCode::BadSize,
+            "map_x and map_y must be single-channel and equally sized",
+        ));
+    }
+    let rows = map_x.rows();
+    let cols = map_x.cols();
+    let mut out = Mat::<u8>::zeros(rows, cols, src.channels());
+    for r in 0..rows {
+        for c in 0..cols {
+            let x = map_x.at(r, c, 0) as f64;
+            let y = map_y.at(r, c, 0) as f64;
             let pixel = match interpolation {
                 Interpolation::Nearest => sample_nearest(src, x, y, border, border_value),
                 Interpolation::Linear => sample_bilinear(src, x, y, border, border_value),
@@ -513,7 +579,7 @@ mod tests {
             Point2f::new(20.0, 20.0),
             Point2f::new(10.0, 30.0),
         ];
-        let m = get_affine_transform(&src, &dst).unwrap();
+        let m = get_affine_transform(&src, &dst);
         for i in 0..3 {
             let x =
                 m.at(0, 0, 0) * src[i].x as f64 + m.at(0, 1, 0) * src[i].y as f64 + m.at(0, 2, 0);
@@ -538,7 +604,7 @@ mod tests {
             Point2f::new(20.0, 20.0),
             Point2f::new(0.0, 20.0),
         ];
-        let h = get_perspective_transform(&src, &dst).unwrap();
+        let h = get_perspective_transform(&src, &dst);
         for i in 0..4 {
             let w =
                 h.at(2, 0, 0) * src[i].x as f64 + h.at(2, 1, 0) * src[i].y as f64 + h.at(2, 2, 0);
@@ -624,5 +690,74 @@ mod tests {
         )
         .unwrap();
         assert_eq!(dst, src);
+    }
+
+    #[test]
+    fn remap_identity_maps_keep_source() {
+        let src = Mat::<u8>::from_fn(5, 5, 1, |r, c, _| (r * 5 + c) as u8);
+        let map_x = Mat::<f32>::from_fn(5, 5, 1, |_, c, _| c as f32);
+        let map_y = Mat::<f32>::from_fn(5, 5, 1, |r, _, _| r as f32);
+        let dst = remap(
+            &src,
+            &map_x,
+            &map_y,
+            Interpolation::Nearest,
+            BorderType::Constant,
+            ScalarVal::from_f64(0.0),
+        )
+        .unwrap();
+        assert_eq!(dst, src);
+    }
+
+    #[test]
+    fn remap_bilinear_known_value() {
+        let src = Mat::<u8>::from_slice(1, 2, 1, vec![0, 64]).unwrap();
+        let map_x = Mat::<f32>::from_slice(1, 1, 1, vec![0.5]).unwrap();
+        let map_y = Mat::<f32>::from_slice(1, 1, 1, vec![0.0]).unwrap();
+        let dst = remap(
+            &src,
+            &map_x,
+            &map_y,
+            Interpolation::Linear,
+            BorderType::Replicate,
+            ScalarVal::default(),
+        )
+        .unwrap();
+        assert_eq!(dst.at(0, 0, 0), 32);
+    }
+
+    #[test]
+    fn remap_constant_border_fills_out_of_bounds() {
+        let src = Mat::<u8>::from_slice(1, 2, 1, vec![0, 64]).unwrap();
+        let map_x = Mat::<f32>::from_slice(1, 1, 1, vec![5.0]).unwrap();
+        let map_y = Mat::<f32>::from_slice(1, 1, 1, vec![0.0]).unwrap();
+        let dst = remap(
+            &src,
+            &map_x,
+            &map_y,
+            Interpolation::Nearest,
+            BorderType::Constant,
+            ScalarVal::from_f64(200.0),
+        )
+        .unwrap();
+        assert_eq!(dst.at(0, 0, 0), 200);
+    }
+
+    #[test]
+    fn remap_rejects_unsupported_interpolation() {
+        let src = Mat::<u8>::zeros(2, 2, 1);
+        let map_x = Mat::<f32>::zeros(2, 2, 1);
+        let map_y = Mat::<f32>::zeros(2, 2, 1);
+        let err = remap(&src, &map_x, &map_y, Interpolation::Cubic, BorderType::Replicate, ScalarVal::default());
+        assert!(err.is_err());
+        assert_eq!(err.unwrap_err().code(), ErrorCode::NotImplemented);
+    }
+
+    #[test]
+    fn remap_rejects_mismatched_maps() {
+        let src = Mat::<u8>::zeros(2, 2, 1);
+        let map_x = Mat::<f32>::zeros(2, 2, 1);
+        let map_y = Mat::<f32>::zeros(3, 3, 1);
+        assert!(remap(&src, &map_x, &map_y, Interpolation::Nearest, BorderType::Replicate, ScalarVal::default()).is_err());
     }
 }
