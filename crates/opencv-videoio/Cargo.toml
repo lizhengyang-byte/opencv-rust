@@ -1,0 +1,17 @@
+[package]
+name = "opencv-videoio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Pure-Rust OpenCV-style video I/O: image sequences and Motion-JPEG AVI capture and writing"
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+opencv-core.workspace = true
+image.workspace = true
+
+[lints]
+workspace = true
