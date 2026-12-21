@@ -10,7 +10,7 @@ use opencv_rust::{
 /// a small viewpoint change.
 fn checkerboard(rows: usize, cols: usize, sq: usize, offset: usize) -> Mat<u8> {
     Mat::from_fn(rows, cols, 1, |r, c, _| {
-        let on = ((r + offset) / sq + (c + offset) / sq) % 2 == 0;
+        let on = ((r + offset) / sq + (c + offset) / sq).is_multiple_of(2);
         if on {
             220
         } else {
@@ -45,8 +45,8 @@ fn main() -> CvResult<()> {
     println!("keypoints A: {}, B: {}", kp_a.len(), kp_b.len());
     println!("matches after ratio test: {}", matches.len());
     for m in matches.iter().take(5) {
-        let p = kp_a[m.query_idx].pt;
-        let q = kp_b[m.train_idx].pt;
+        let p = kp_a[m.query_idx as usize].pt;
+        let q = kp_b[m.train_idx as usize].pt;
         println!(
             "  match: ({:.0}, {:.0}) -> ({:.0}, {:.0}), distance {:.0}",
             p.x, p.y, q.x, q.y, m.distance

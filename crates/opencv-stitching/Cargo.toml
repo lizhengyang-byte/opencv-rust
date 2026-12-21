@@ -1,0 +1,20 @@
+[package]
+name = "opencv-stitching"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "Pure-Rust OpenCV-style panorama stitching: ORB matching, homography warping, exposure compensation and multi-band blending."
+
+[dependencies]
+opencv-core.workspace = true
+opencv-imgproc.workspace = true
+opencv-features2d.workspace = true
+opencv-calib3d.workspace = true
+
+[lints]
+workspace = true

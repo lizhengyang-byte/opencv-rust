@@ -17,3 +17,14 @@ opencv-imgcodecs.workspace = true
 opencv-features2d.workspace = true
 opencv-calib3d.workspace = true
 opencv-photo.workspace = true
+opencv-ml.workspace = true
+opencv-video.workspace = true
+opencv-flann.workspace = true
+opencv-objdetect.workspace = true
+opencv-stitching.workspace = true
+opencv-videoio.workspace = true
+opencv-highgui.workspace = true
+opencv-dnn.workspace = true
+
+[lints]
+workspace = true
