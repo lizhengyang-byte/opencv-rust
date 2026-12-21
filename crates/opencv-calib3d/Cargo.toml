@@ -11,3 +11,6 @@ categories.workspace = true
 
 [dependencies]
 opencv-core.workspace = true
+
+[lints]
+workspace = true

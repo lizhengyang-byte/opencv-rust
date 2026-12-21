@@ -5,6 +5,36 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Eight new module crates: `opencv-videoio`, `opencv-highgui`, `opencv-video`,
+  `opencv-objdetect`, `opencv-ml`, `opencv-flann`, `opencv-stitching` and
+  `opencv-dnn`, all re-exported from the umbrella crate.
+- `opencv-core`: exact `#[repr(i32)]` discriminants and `as_i32()` /
+  `From<i32>` / `TryFrom<i32>` for `CmpOp`, `NormType`, `ReduceOp`,
+  `BorderType`, `Interpolation`, `RotateCode`; `TermCriteria`
+  (`COUNT`/`EPS`); `RotatedRect` (`points`, `bounding_rect`); a `constants`
+  module with the CV_8U/CV_64F/CV_8UC1/CV_32FC1 family and
+  `cv_make_type` / `cv_mat_depth` / `cv_mat_channels`.
+- `opencv-imgproc`: exact `ColorConversion` codes (including aliases as
+  associated constants), exact contour/morphology/threshold/adaptive/template
+  discriminants, and drawing primitives (`line`, `circle`, `rectangle`,
+  `ellipse`, `polylines`, `fill_poly`, `LineType`).
+- `opencv-imgcodecs`: exact `ImreadModes` codes (`IMREAD_ANYDEPTH`,
+  `IMREAD_ANYCOLOR`, `IMREAD_LOAD_GDAL`, `IMREAD_REDUCED_*`,
+  `IMREAD_IGNORE_ORIENTATION`, `IMREAD_COLOR_RGB`).
+- `opencv-features2d`: `DescriptorMatcher` + `BFMatcher`, `DMatch` with
+  `img_idx`, `draw_matches` and `draw_keypoints`.
+- `opencv-calib3d`: `rodrigues`, `project_points`, `solve_pnp`
+  (`SolvePnpMethod`), `find_essential_mat`, `recover_pose`, `stereo_rectify`;
+  exact `HomographyMethod` / `FundamentalMethod` codes.
+- `opencv-photo`: `InpaintMethod`, `SeamlessCloneMethod`, `inpaint`,
+  `seamless_clone` and `fast_nl_means_denoising`.
+- Workspace-wide Clippy policy and an exact-constant reference table
+  (`docs/OPENCV_CONSTANTS.md`).
+
 ## [0.1.0] - 2026-12-20
 
 ### Added

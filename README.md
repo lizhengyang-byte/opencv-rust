@@ -1,7 +1,7 @@
 # opencv-rust
 
-A pure-Rust computer vision library with an OpenCV-style API. No C++, no CMake,
-no native bindings — just `cargo add opencv-rust` and you are done.
+A pure-Rust, high-fidelity reimplementation of the OpenCV C++ API. No C++, no
+CMake, no native bindings — just `cargo add opencv-rust`.
 
 [![CI](https://github.com/lizhengyang-byte/opencv-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/lizhengyang-byte/opencv-rust/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -9,19 +9,36 @@ no native bindings — just `cargo add opencv-rust` and you are done.
 
 ## What this is
 
-`opencv-rust` reimplements the most-used parts of OpenCV's core C++ API in
-safe, idiomatic Rust. It is a from-scratch implementation: every filter,
-transform, contour tracer and solver is written in Rust and unit-tested against
-the documented OpenCV semantics.
+`opencv-rust` is a from-scratch Rust port that mirrors OpenCV 4.x module by
+module. Every filter, transform, detector, solver and statistical routine is
+implemented in safe Rust and unit-tested against the documented OpenCV
+semantics. The API matches OpenCV on three axes:
 
-| Module        | Crate                | What it provides                                                                 |
-|---------------|----------------------|----------------------------------------------------------------------------------|
-| **core**      | `opencv-core`        | `Mat<T>`, `Scalar`, `Point`/`Size`/`Rect`/`ScalarVal`, arithmetic, statistics     |
-| **imgproc**   | `opencv-imgproc`     | Color conversion, filtering, geometry, morphology, thresholding, contours, Hough |
+- **Module alignment** — the major modules are present: `core`, `imgproc`,
+  `imgcodecs`, `videoio`, `highgui`, `video`, `objdetect`, `features2d`,
+  `calib3d`, `photo`, `ml`, `flann`, `stitching` and `dnn`.
+- **API alignment** — function names, argument order and defaults follow
+  OpenCV; enum and flag discriminants are bit-for-bit identical
+  (`#[repr(i32)]` with `as_i32()`).
+- **Algorithm fidelity** — kernels are ported from the OpenCV 4.x reference
+  sources and verified against known outputs.
+
+| Module        | Crate                | What it provides                                                                  |
+|---------------|----------------------|-----------------------------------------------------------------------------------|
+| **core**      | `opencv-core`        | `Mat<T>`, value types, `TermCriteria`, `RotatedRect`, arithmetic, statistics       |
+| **imgproc**   | `opencv-imgproc`     | Color, filtering, geometry, drawing, morphology, thresholding, contours, Hough    |
 | **imgcodecs** | `opencv-imgcodecs`   | `imread` / `imwrite` / `imencode` / `imdecode` for PNG, JPEG, BMP, GIF, TIFF, WebP |
-| **features2d**| `opencv-features2d`  | ORB keypoint detection and rBRIEF descriptors, brute-force matching               |
-| **calib3d**   | `opencv-calib3d`     | Homography, fundamental matrix, triangulation, camera undistortion               |
-| **photo**     | `opencv-photo`       | Brightness/contrast, gamma, white balance, denoising, inpainting                 |
+| **videoio**   | `opencv-videoio`     | Image-sequence and MJPEG-AVI `VideoCapture` / `VideoWriter`, `fourcc`              |
+| **highgui**   | `opencv-highgui`     | Headless window / trackbar registry, `imshow`, `wait_key`                         |
+| **video**     | `opencv-video`       | Sparse/dense optical flow, background subtraction, CamShift, `KalmanFilter`       |
+| **objdetect** | `opencv-objdetect`   | HOG, cascade classifier, Haar feature family, `QRCodeDetector`                    |
+| **features2d**| `opencv-features2d`  | ORB keypoints and descriptors, `BFMatcher`, `DMatch`, drawing helpers              |
+| **calib3d**   | `opencv-calib3d`     | Homography, fundamental/essential matrix, `solve_pnp`, `stereo_rectify`           |
+| **photo**     | `opencv-photo`       | Inpainting, seamless cloning, NL-Means denoising, tone adjustment                 |
+| **ml**        | `opencv-ml`          | SVM, k-NN, normal Bayes, decision trees / random forest, logistic regression      |
+| **flann**     | `opencv-flann`       | Linear / KD-tree / k-means nearest-neighbour indexes                              |
+| **stitching** | `opencv-stitching`   | `Stitcher`, plane/cylindrical/spherical warpers, gain + multi-band blending       |
+| **dnn**       | `opencv-dnn`         | JSON-described layer runtime: conv, pool, FC, softmax, batch-norm, ReLU           |
 
 The umbrella crate `opencv-rust` re-exports everything under one namespace.
 
@@ -31,8 +48,10 @@ The umbrella crate `opencv-rust` re-exports everything under one namespace.
   dependency tree is `image`, used by `opencv-imgcodecs` for file I/O.
 - **Memory safe by construction.** Matrices own their buffers; no raw pointer
   juggling, no unchecked reads.
-- **OpenCV-familiar API.** Function and parameter names mirror `cv::` so that
-  porting existing code is straightforward.
+- **OpenCV-compatible API.** Function and parameter names, argument order and
+  defaults mirror `cv::` so porting existing code is mechanical.
+- **Exact enum values.** Every `#[repr(i32)]` discriminant is the literal
+  OpenCV constant; see [`docs/OPENCV_CONSTANTS.md`](docs/OPENCV_CONSTANTS.md).
 - **Saturating arithmetic.** Integer operations saturate exactly like OpenCV's
   `saturate_cast`.
 
@@ -61,37 +80,12 @@ fn main() -> CvResult<()> {
 }
 ```
 
-## Supported operations
-
-- **core** — `Mat` construction and access, ROI, `split`/`merge`, type
-  conversion, element-wise arithmetic and bitwise logic, comparison, `sum`,
-  `mean`, `mean_std_dev`, `min_max_loc`, `normalize`, `reduce`, `transpose`,
-  `flip`, `rotate`, `repeat`.
-- **imgproc** — `cvt_color` (BGR/GRAY/RGB/HSV/YCrCb), `blur`, `box_filter`,
-  `gaussian_blur`, `median_blur`, `sobel`, `scharr`, `laplacian`, `canny`,
-  `pyr_down`, `pyr_up`, `filter_2d`, `resize`, `warp_affine`,
-  `warp_perspective`, `get_rotation_matrix_2d`, `get_affine_transform`,
-  `get_perspective_transform`, `erode`, `dilate`, `morphology_ex`,
-  `get_structuring_element`, `threshold`, `adaptive_threshold`,
-  `equalize_hist`, `calc_hist`, `find_contours`, `draw_contours`,
-  `contour_area`, `arc_length`, `bounding_rect`, `approx_poly_dp`,
-  `convex_hull`, `connected_components`, `moments`, `hu_moments`,
-  `match_template`, `integral`, `flood_fill`, `distance_transform`,
-  `hough_lines`, `hough_lines_p`, `hough_circles`.
-- **features2d** — ORB `detect`, `compute`, `detect_and_compute`,
-  `match_features`, `hamming`.
-- **calib3d** — `find_homography`, `find_fundamental_mat`,
-  `triangulate_points`, `undistort_points`, `undistort_image`,
-  `decompose_essential_mat`.
-- **photo** — `brightness_contrast`, `gamma_correction`,
-  `white_balance_gray_world`, `denoise_box`, `denoise_gaussian`,
-  `denoise_median`, `inpaint`.
-
 ## Building and testing
 
 ```bash
-cargo build --release
+cargo build --workspace
 cargo test --workspace
+cargo clippy --workspace --all-targets
 ```
 
 Run the examples:
@@ -106,7 +100,8 @@ cargo run --release --example homography
 
 - [Architecture](docs/ARCHITECTURE.md) — crate layout and data model.
 - [API overview](docs/API.md) — exported symbols per module.
-- [Roadmap](docs/ROADMAP.md) — what is implemented and what is planned.
+- [Constant table](docs/OPENCV_CONSTANTS.md) — exact enum/flag numeric values.
+- [Roadmap](docs/ROADMAP.md) — fidelity boundaries and planned work.
 
 Rustdoc for the workspace is generated with:
 
@@ -114,17 +109,30 @@ Rustdoc for the workspace is generated with:
 cargo doc --workspace --no-deps
 ```
 
+## Fidelity boundaries
+
+This is an independent, algorithmically faithful reimplementation, not a
+binding to the native library. A few capabilities require platform or
+third-party backends and are therefore out of scope for a pure-std crate; each
+is declared in its module documentation and returns
+`ErrorCode::NotImplemented` where applicable:
+
+- `highgui` is a headless registry (no native windows or event loop).
+- `videoio` reads image sequences and MJPEG AVI; live camera capture and the
+  FFmpeg/GStreamer/DirectShow backends are not available.
+- `dnn` runs a documented JSON layer format; ONNX/Caffe/TensorFlow import is
+  not implemented.
+- `objdetect` cascade models use a documented JSON format rather than the
+  OpenCV XML `<opencv_storage>` format; `QRCodeDetector` supports Version-1
+  byte mode.
+- `features2d` provides ORB; SIFT/SURF are not implemented.
+- `calib3d` `solve_pnp` implements Iterative/EPnP-style Gauss–Newton and flags
+  the remaining `SolvePnpMethod` variants as not implemented; the essential
+  matrix uses the 8-point pipeline.
+
 ## Requirements
 
 - Rust 1.100 or newer (edition 2021).
-
-## Current scope and roadmap
-
-This project targets the high-value core of OpenCV first. `dnn`, `video`,
-`highgui` (GUI windows), `objdetect`, `stitching` and GPU acceleration are not
-yet implemented; see [docs/ROADMAP.md](docs/ROADMAP.md) for the plan. The
-implemented functions follow OpenCV's behavior closely, but this is an
-independent reimplementation, not a line-by-line port.
 
 ## License
 

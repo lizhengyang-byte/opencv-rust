@@ -7,6 +7,14 @@ members = [
     "crates/opencv-features2d",
     "crates/opencv-calib3d",
     "crates/opencv-photo",
+    "crates/opencv-ml",
+    "crates/opencv-video",
+    "crates/opencv-flann",
+    "crates/opencv-objdetect",
+    "crates/opencv-stitching",
+    "crates/opencv-videoio",
+    "crates/opencv-highgui",
+    "crates/opencv-dnn",
     "crates/opencv-rust",
 ]
 
@@ -27,7 +35,25 @@ opencv-imgcodecs = { path = "crates/opencv-imgcodecs", version = "0.1.0" }
 opencv-features2d = { path = "crates/opencv-features2d", version = "0.1.0" }
 opencv-calib3d = { path = "crates/opencv-calib3d", version = "0.1.0" }
 opencv-photo = { path = "crates/opencv-photo", version = "0.1.0" }
+opencv-ml = { path = "crates/opencv-ml", version = "0.1.0" }
+opencv-video = { path = "crates/opencv-video", version = "0.1.0" }
+opencv-flann = { path = "crates/opencv-flann", version = "0.1.0" }
+opencv-objdetect = { path = "crates/opencv-objdetect", version = "0.1.0" }
+opencv-stitching = { path = "crates/opencv-stitching", version = "0.1.0" }
+opencv-videoio = { path = "crates/opencv-videoio", version = "0.1.0" }
+opencv-highgui = { path = "crates/opencv-highgui", version = "0.1.0" }
+opencv-dnn = { path = "crates/opencv-dnn", version = "0.1.0" }
 image = "0.25"
+
+# Clippy policy for a faithful numerical port:
+# - `needless_range_loop`: index loops mirror the original C++ array indexing and
+#   are the clearest reading of matrix/accumulator code.
+# - `too_many_arguments`: several functions mirror OpenCV signatures verbatim.
+# - `type_complexity`: `stereo_rectify` returns the same 5-tuple as OpenCV.
+[workspace.lints.clippy]
+needless_range_loop = "allow"
+too_many_arguments = "allow"
+type_complexity = "allow"
 
 [profile.release]
 opt-level = 3
