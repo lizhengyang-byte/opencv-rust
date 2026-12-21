@@ -4,9 +4,9 @@
 //! the `image` crate.
 //!
 //! This module mirrors the OpenCV high-level I/O API:
-//! * [`imread`] / [`imdecode`] \u2014 load an image from a file or from memory
-//! * [`imwrite`] / [`imencode`] \u2014 save an image to a file or to an in-memory buffer
-//! * [`ImreadModes`] \u2014 channel selection applied on load
+//! * [`imread`] / [`imdecode`] — load an image from a file or from memory
+//! * [`imwrite`] / [`imencode`] — save an image to a file or to an in-memory buffer
+//! * [`ImreadModes`] — channel selection applied on load
 //!
 //! Color images follow the OpenCV BGR convention: channel 0 holds blue,
 //! channel 1 green, channel 2 red. The RGB/BGR swap happens at the boundary

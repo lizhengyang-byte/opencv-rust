@@ -292,7 +292,7 @@ impl RotatedRect {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 #[repr(i32)]
 pub enum BorderType {
-    /// `abcdefgh|abcdefgh|...` \u2014 tiles the image (`BORDER_CONSTANT`).
+    /// `abcdefgh|abcdefgh|...` — tiles the image (`BORDER_CONSTANT`).
     Constant = 0,
     /// Repeats the edge pixel (`BORDER_REPLICATE`).
     Replicate = 1,

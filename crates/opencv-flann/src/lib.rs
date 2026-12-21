@@ -5,10 +5,10 @@
 //!
 //! ## Algorithms
 //!
-//! * [`LinearIndex`] \u2014 exact brute-force kNN and radius scan over every row;
-//! * [`KDTreeIndex`] \u2014 a randomized KD-tree forest (median splits, multiple
+//! * [`LinearIndex`] — exact brute-force kNN and radius scan over every row;
+//! * [`KDTreeIndex`] — a randomized KD-tree forest (median splits, multiple
 //!   trees), best-bin-first kNN and radius search;
-//! * [`KMeansIndex`] \u2014 a hierarchical k-means tree (configurable branching
+//! * [`KMeansIndex`] — a hierarchical k-means tree (configurable branching
 //!   and iteration count), best-bin-first kNN and radius search.
 //!
 //! The [`Index`] wrapper selects an algorithm from [`IndexParams`] and exposes
