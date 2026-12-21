@@ -12,10 +12,10 @@
 //!
 //! ## Overview
 //!
-//! * [`blob_from_image`] \u2014 convert an image into an NCHW `Mat<f32>` blob
-//! * [`Layer`] \u2014 forward-contract trait implemented by every concrete layer
-//! * [`Net`] \u2014 sequential network container with `forward` and JSON persistence
-//! * [`Backend`], [`Target`] \u2014 OpenCV-compatible backend/device enumerations
+//! * [`blob_from_image`] — convert an image into an NCHW `Mat<f32>` blob
+//! * [`Layer`] — forward-contract trait implemented by every concrete layer
+//! * [`Net`] — sequential network container with `forward` and JSON persistence
+//! * [`Backend`], [`Target`] — OpenCV-compatible backend/device enumerations
 //!
 //! ## Supported layers
 //!

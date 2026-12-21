@@ -13,14 +13,14 @@ use crate::tensor::{tensor_from_vec, TensorShape};
 /// NCHW `Mat<f32>` with shape `(1, C, H, W)`.
 ///
 /// # Parameters
-/// * `image`        \u2014 source image, single or three channel `u8`.
-/// * `scalefactor` \u2014 multiplier applied to raw pixel values (`1.0` by default).
-/// * `size`        \u2014 target blob size `(width, height)`.
-/// * `mean`        \u2014 per-channel mean subtracted after scaling. Missing
+/// * `image`        — source image, single or three channel `u8`.
+/// * `scalefactor` — multiplier applied to raw pixel values (`1.0` by default).
+/// * `size`        — target blob size `(width, height)`.
+/// * `mean`        — per-channel mean subtracted after scaling. Missing
 ///   channels fall back to the first component.
-/// * `swap_rb`     \u2014 swap the first and third channels (OpenCV images are
+/// * `swap_rb`     — swap the first and third channels (OpenCV images are
 ///   BGR; set `true` for RGB-trained networks).
-/// * `crop`        \u2014 when `true`, resize preserving the aspect ratio and
+/// * `crop`        — when `true`, resize preserving the aspect ratio and
 ///   center-crop to `size`; when `false`, stretch the image directly to
 ///   `size`.
 ///
