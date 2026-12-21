@@ -4,44 +4,119 @@
 use opencv_core::{CvError, CvResult, ErrorCode, Mat, Scalar};
 
 /// Thresholding type, matching `cv::ThresholdTypes`.
+/// Threshold type, matching `cv::ThresholdTypes`.
+///
+/// Discriminants are bit-for-bit identical: `THRESH_BINARY = 0`,
+/// `THRESH_BINARY_INV = 1`, `THRESH_TRUNC = 2`, `THRESH_TOZERO = 3`,
+/// `THRESH_TOZERO_INV = 4`, `THRESH_OTSU = 8`, `THRESH_TRIANGLE = 16`.
+/// `Otsu` and `Triangle` are flag variants (they select the optimal threshold
+/// and then apply a binary threshold).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[repr(i32)]
 pub enum ThresholdType {
-    /// `dst = maxval` where `src > thresh`, else `0`.
+    /// `dst = maxval` where `src > thresh`, else `0` (`THRESH_BINARY`).
     #[default]
-    Binary,
-    /// `dst = 0` where `src > thresh`, else `maxval`.
-    BinaryInv,
-    /// `dst = min(src, thresh)`.
-    Trunc,
-    /// `dst = 0` where `src > thresh`, else `src`.
-    ToZero,
-    /// `dst = src` where `src > thresh`, else `0`.
-    ToZeroInv,
-    /// Otsu's method: pick the threshold maximizing between-class variance.
-    Otsu,
-    /// Triangle method: select the threshold on the histogram peak-to-trough
-    /// geometry (falls back to Otsu when the histogram is degenerate).
-    Triangle,
+    Binary = 0,
+    /// `dst = 0` where `src > thresh`, else `maxval` (`THRESH_BINARY_INV`).
+    BinaryInv = 1,
+    /// `dst = min(src, thresh)` (`THRESH_TRUNC`).
+    Trunc = 2,
+    /// `dst = 0` where `src > thresh`, else `src` (`THRESH_TOZERO`).
+    ToZero = 3,
+    /// `dst = src` where `src > thresh`, else `0` (`THRESH_TOZERO_INV`).
+    ToZeroInv = 4,
+    /// Otsu's method (`THRESH_OTSU`).
+    Otsu = 8,
+    /// Triangle method (`THRESH_TRIANGLE`).
+    Triangle = 16,
+}
+
+impl ThresholdType {
+    /// Return the OpenCV-compatible integer code.
+    #[inline]
+    pub const fn as_i32(self) -> i32 {
+        self as i32
+    }
+}
+
+impl From<ThresholdType> for i32 {
+    #[inline]
+    fn from(v: ThresholdType) -> i32 {
+        v as i32
+    }
+}
+
+impl TryFrom<i32> for ThresholdType {
+    type Error = i32;
+
+    fn try_from(v: i32) -> Result<Self, Self::Error> {
+        match v {
+            0 => Ok(ThresholdType::Binary),
+            1 => Ok(ThresholdType::BinaryInv),
+            2 => Ok(ThresholdType::Trunc),
+            3 => Ok(ThresholdType::ToZero),
+            4 => Ok(ThresholdType::ToZeroInv),
+            8 => Ok(ThresholdType::Otsu),
+            16 => Ok(ThresholdType::Triangle),
+            other => Err(other),
+        }
+    }
 }
 
 /// Adaptive thresholding method, matching `cv::AdaptiveThresholdTypes`.
+/// Adaptive threshold method, matching `cv::AdaptiveThresholdTypes`.
+///
+/// Discriminants are bit-for-bit identical: `ADAPTIVE_THRESH_MEAN_C = 0`,
+/// `ADAPTIVE_THRESH_GAUSSIAN_C = 1`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[repr(i32)]
 pub enum AdaptiveMethod {
-    /// Local arithmetic mean over the window.
+    /// Local arithmetic mean over the window (`ADAPTIVE_THRESH_MEAN_C`).
     #[default]
-    MeanC,
-    /// Local Gaussian-weighted mean over the window.
-    GaussianC,
+    MeanC = 0,
+    /// Local Gaussian-weighted mean (`ADAPTIVE_THRESH_GAUSSIAN_C`).
+    GaussianC = 1,
 }
 
-/// Adaptive thresholding direction, matching `cv::ThresholdTypes` for adaptive use.
+impl AdaptiveMethod {
+    /// Return the OpenCV-compatible integer code.
+    #[inline]
+    pub const fn as_i32(self) -> i32 {
+        self as i32
+    }
+}
+
+impl From<AdaptiveMethod> for i32 {
+    #[inline]
+    fn from(v: AdaptiveMethod) -> i32 {
+        v as i32
+    }
+}
+
+/// Adaptive threshold comparison, matching `cv::AdaptiveThresholdTypes` (binary vs inverse).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[repr(i32)]
 pub enum AdaptiveThresholdType {
     /// `dst = max_value` where `src > local_threshold`, else `0`.
     #[default]
-    Binary,
+    Binary = 0,
     /// `dst = 0` where `src > local_threshold`, else `max_value`.
-    BinaryInv,
+    BinaryInv = 1,
+}
+
+impl AdaptiveThresholdType {
+    /// Return the OpenCV-compatible integer code.
+    #[inline]
+    pub const fn as_i32(self) -> i32 {
+        self as i32
+    }
+}
+
+impl From<AdaptiveThresholdType> for i32 {
+    #[inline]
+    fn from(v: AdaptiveThresholdType) -> i32 {
+        v as i32
+    }
 }
 
 /// Compute the 256-bin histogram of a u8 image, summed over all channels.
@@ -210,7 +285,7 @@ pub fn adaptive_threshold(
             "source image is empty",
         ));
     }
-    if block_size < 3 || block_size % 2 == 0 {
+    if block_size < 3 || block_size.is_multiple_of(2) {
         return Err(CvError::with_code(
             ErrorCode::BadSize,
             "block_size must be odd and at least 3",
@@ -312,7 +387,7 @@ pub fn calc_hist(src: &Mat<u8>, bins: usize, range: (f32, f32)) -> CvResult<Mat<
         bin = bin.clamp(0, bins - 1);
         hist[bin] += 1.0;
     }
-    Ok(Mat::from_slice(bins, 1, 1, hist)?)
+    Mat::from_slice(bins, 1, 1, hist)
 }
 
 #[cfg(test)]
