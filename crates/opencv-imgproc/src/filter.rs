@@ -52,7 +52,7 @@ fn validate_box_size(ksize: Size<i32>) -> CvResult<()> {
 ///
 /// Returns [`ErrorCode::OutOfRange`] when `ksize` is zero or even.
 pub fn get_gaussian_kernel(ksize: usize, sigma: f64) -> CvResult<Mat<f64>> {
-    if ksize == 0 || ksize % 2 == 0 {
+    if ksize == 0 || ksize.is_multiple_of(2) {
         return Err(CvError::with_code(
             ErrorCode::OutOfRange,
             "kernel size must be a positive odd number",
@@ -119,8 +119,8 @@ fn box_filter_impl(
     let rows = src.rows();
     let cols = src.cols();
     let chans = src.channels();
-    let half_w = (ksize.width / 2) as i32;
-    let half_h = (ksize.height / 2) as i32;
+    let half_w = ksize.width / 2;
+    let half_h = ksize.height / 2;
     let area = (ksize.width * ksize.height) as f64;
 
     let mut out = Mat::zeros(rows, cols, chans);
@@ -216,7 +216,7 @@ pub fn gaussian_blur(
 ///
 /// Returns [`ErrorCode::OutOfRange`] when `ksize` is zero or even.
 pub fn median_blur(src: &Mat<u8>, ksize: usize) -> CvResult<Mat<u8>> {
-    if ksize == 0 || ksize % 2 == 0 {
+    if ksize == 0 || ksize.is_multiple_of(2) {
         return Err(CvError::with_code(
             ErrorCode::OutOfRange,
             "median kernel size must be a positive odd number",
@@ -382,8 +382,8 @@ pub fn scharr(
                 let mut acc = 0.0;
                 for i in 0..k {
                     for j in 0..k {
-                        let rr = r as i32 + i as i32 - half as i32;
-                        let cc = c as i32 + j as i32 - half as i32;
+                        let rr = r as i32 + i as i32 - half;
+                        let cc = c as i32 + j as i32 - half;
                         acc += kernel[i * k + j] as f64
                             * border_sample(src, rr, cc, ch, border) as f64;
                     }
@@ -435,8 +435,8 @@ pub fn laplacian(
                 let mut acc = 0.0;
                 for i in 0..k {
                     for j in 0..k {
-                        let rr = r as i32 + i as i32 - half as i32;
-                        let cc = c as i32 + j as i32 - half as i32;
+                        let rr = r as i32 + i as i32 - half;
+                        let cc = c as i32 + j as i32 - half;
                         acc += kernel[i * k + j] as f64
                             * border_sample(src, rr, cc, ch, border) as f64;
                     }
@@ -624,7 +624,7 @@ fn separable_gaussian(src: &Mat<u8>, kernel: &[f64; 5], border: BorderType) -> C
             for ch in 0..chans {
                 let mut acc = 0.0;
                 for j in 0..5 {
-                    let cc = c as i32 + j as i32 - half as i32;
+                    let cc = c as i32 + j as i32 - half;
                     acc += kernel[j] * border_sample(src, r as i32, cc, ch, border) as f64;
                 }
                 temp[(r * cols + c) * chans + ch] = acc;
@@ -638,7 +638,7 @@ fn separable_gaussian(src: &Mat<u8>, kernel: &[f64; 5], border: BorderType) -> C
             for ch in 0..chans {
                 let mut acc = 0.0;
                 for i in 0..5 {
-                    let rr = r as i32 + i as i32 - half as i32;
+                    let rr = r as i32 + i as i32 - half;
                     let rr_c = rr.clamp(0, rows as i32 - 1) as usize;
                     acc += kernel[i] * temp[(rr_c * cols + c) * chans + ch];
                 }
@@ -657,8 +657,8 @@ pub fn pyr_down(src: &Mat<u8>, border: BorderType) -> CvResult<Mat<u8>> {
     let kernel: [f64; 5] = [1.0 / 16.0, 4.0 / 16.0, 6.0 / 16.0, 4.0 / 16.0, 1.0 / 16.0];
     let blurred = separable_gaussian(src, &kernel, border)?;
 
-    let out_rows = (blurred.rows() + 1) / 2;
-    let out_cols = (blurred.cols() + 1) / 2;
+    let out_rows = blurred.rows().div_ceil(2);
+    let out_cols = blurred.cols().div_ceil(2);
     let chans = blurred.channels();
     let mut out = Mat::zeros(out_rows, out_cols, chans);
 
@@ -712,7 +712,7 @@ pub fn pyr_up(src: &Mat<u8>, border: BorderType) -> CvResult<Mat<u8>> {
 pub fn filter_2d(src: &Mat<f64>, kernel: &Mat<f64>, border: BorderType) -> CvResult<Mat<f64>> {
     let kr = kernel.rows();
     let kc = kernel.cols();
-    if kr == 0 || kc == 0 || kr % 2 == 0 || kc % 2 == 0 {
+    if kr == 0 || kc == 0 || kr.is_multiple_of(2) || kc.is_multiple_of(2) {
         return Err(CvError::with_code(
             ErrorCode::OutOfRange,
             "kernel must be non-empty and odd-sized in both dimensions",
@@ -758,7 +758,7 @@ mod tests {
     fn gaussian_kernel_sums_to_one() {
         for ksize in [1usize, 3, 5, 7] {
             let kernel = get_gaussian_kernel(ksize, 0.0).unwrap();
-            let sum: f64 = kernel.iter().map(|v| *v).sum();
+            let sum: f64 = kernel.iter().copied().sum();
             assert!((sum - 1.0).abs() < 1e-9, "kernel sum = {sum}");
             assert_eq!(kernel.cols(), ksize);
         }
@@ -779,8 +779,8 @@ mod tests {
     fn median_blur_removes_salt_and_pepper() {
         let mut data = vec![128u8; 7 * 7];
         // Inject salt and pepper at interior positions.
-        data[1 * 7 + 1] = 255;
-        data[1 * 7 + 3] = 0;
+        data[7 + 1] = 255;
+        data[7 + 3] = 0;
         data[3 * 7 + 2] = 255;
         data[5 * 7 + 4] = 0;
         let src = Mat::from_slice(7, 7, 1, data).unwrap();
