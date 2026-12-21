@@ -12,6 +12,7 @@
 
 #![warn(missing_docs)]
 
+mod constants;
 mod error;
 mod geometry;
 mod mat;
@@ -20,6 +21,7 @@ mod scalar;
 mod stats;
 mod types;
 
+pub use constants::*;
 pub use error::{CvError, CvResult, ErrorCode};
 pub use geometry::{flip, repeat, rotate, RotateCode};
 pub use mat::{Mat, MatIter};
@@ -30,11 +32,14 @@ pub use ops::{
 };
 pub use scalar::{saturate_cast, Scalar, ScalarTrait};
 pub use stats::{
-    count_non_zero, mean, mean_std_dev, min_max_loc, normalize, reduce, sum, NormType, ReduceOp,
+    count_non_zero, mean, mean_std_dev, min_max_loc, normalize, reduce, sum, NORM_HAMMING,
+    NORM_HAMMING2, NORM_RELATIVE, NORM_TYPE_MASK, NormType, ReduceOp,
 };
 pub use types::{
-    BorderType, Interpolation, Point, Point2d, Point2f, Point2i, Rect, Rect2f, Rect2i, ScalarVal,
-    Size, Size2f, Size2i,
+    BorderType, Interpolation, Point, Point2d, Point2f, Point2i, Rect, Rect2f, Rect2i,
+    RotatedRect, ScalarVal, Size, Size2f, Size2i, TermCriteria, BORDER_ISOLATED,
+    INTER_LINEAR_EXACT, INTER_MAX, INTER_NEAREST_EXACT, WARP_FILL_OUTLIERS, WARP_INVERSE_MAP,
+    WARP_RELATIVE_MAP,
 };
 
 /// Commonly used items, re-exported for convenience.

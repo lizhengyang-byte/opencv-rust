@@ -108,20 +108,55 @@ pub fn add_weighted<T: Scalar>(
 }
 
 /// Comparison operators used by [`compare`].
+///
+/// The discriminants are bit-for-bit identical to OpenCV's `cv::CmpTypes`:
+/// `CMP_EQ = 0`, `CMP_GT = 1`, `CMP_GE = 2`, `CMP_LT = 3`, `CMP_LE = 4`, `CMP_NE = 5`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(i32)]
 pub enum CmpOp {
-    /// `a == b`
-    Eq,
-    /// `a > b`
-    Gt,
-    /// `a >= b`
-    Ge,
-    /// `a < b`
-    Lt,
-    /// `a <= b`
-    Le,
-    /// `a != b`
-    Ne,
+    /// `a == b` (`CMP_EQ`).
+    Eq = 0,
+    /// `a > b` (`CMP_GT`).
+    Gt = 1,
+    /// `a >= b` (`CMP_GE`).
+    Ge = 2,
+    /// `a < b` (`CMP_LT`).
+    Lt = 3,
+    /// `a <= b` (`CMP_LE`).
+    Le = 4,
+    /// `a != b` (`CMP_NE`).
+    Ne = 5,
+}
+
+impl CmpOp {
+    /// Return the OpenCV-compatible integer code.
+    #[inline]
+    pub const fn as_i32(self) -> i32 {
+        self as i32
+    }
+}
+
+impl From<CmpOp> for i32 {
+    #[inline]
+    fn from(v: CmpOp) -> i32 {
+        v as i32
+    }
+}
+
+impl TryFrom<i32> for CmpOp {
+    type Error = i32;
+
+    fn try_from(v: i32) -> Result<Self, Self::Error> {
+        match v {
+            0 => Ok(CmpOp::Eq),
+            1 => Ok(CmpOp::Gt),
+            2 => Ok(CmpOp::Ge),
+            3 => Ok(CmpOp::Lt),
+            4 => Ok(CmpOp::Le),
+            5 => Ok(CmpOp::Ne),
+            other => Err(other),
+        }
+    }
 }
 
 /// Compare two matrices element-wise, producing a `u8` mask with `255` where

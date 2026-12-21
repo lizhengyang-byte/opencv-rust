@@ -254,12 +254,12 @@ impl<T: Scalar> Mat<T> {
         }
         let start = r * self.step;
         let end = start + self.step;
-        Ok(Self::from_slice(
+        Self::from_slice(
             1,
             self.cols,
             self.channels,
             self.data[start..end].to_vec(),
-        )?)
+        )
     }
 
     /// Return a copy of a single column (shape `rows x 1`, same channels).
@@ -276,7 +276,7 @@ impl<T: Scalar> Mat<T> {
                 out.push(self.at(r, c, ch));
             }
         }
-        Ok(Self::from_slice(self.rows, 1, self.channels, out)?)
+        Self::from_slice(self.rows, 1, self.channels, out)
     }
 
     /// Extract a rectangular sub-matrix as an owned copy.
@@ -326,7 +326,7 @@ impl<T: Scalar> Mat<T> {
                 "channels must be non-zero",
             ));
         }
-        if total % channels != 0 {
+        if !total.is_multiple_of(channels) {
             return Err(CvError::with_code(
                 ErrorCode::BadSize,
                 "total elements not divisible by the new channel count",
@@ -334,7 +334,7 @@ impl<T: Scalar> Mat<T> {
         }
         let pixels = total / channels;
         let new_rows = if rows == 0 { pixels } else { rows };
-        if pixels % new_rows != 0 {
+        if !pixels.is_multiple_of(new_rows) {
             return Err(CvError::with_code(
                 ErrorCode::BadSize,
                 "rows does not divide the matrix",

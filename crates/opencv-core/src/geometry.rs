@@ -5,14 +5,46 @@ use crate::mat::Mat;
 use crate::scalar::Scalar;
 
 /// Rotation code for [`rotate`], matching `cv::RotateFlags`.
+///
+/// The discriminants are bit-for-bit identical to OpenCV:
+/// `ROTATE_90_CLOCKWISE = 0`, `ROTATE_180 = 1`, `ROTATE_90_COUNTERCLOCKWISE = 2`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(i32)]
 pub enum RotateCode {
-    /// Rotate 90 degrees clockwise.
-    Rotate90Clockwise,
-    /// Rotate 180 degrees.
-    Rotate180,
-    /// Rotate 90 degrees counter-clockwise.
-    Rotate90CounterClockwise,
+    /// Rotate 90 degrees clockwise (`ROTATE_90_CLOCKWISE`).
+    Rotate90Clockwise = 0,
+    /// Rotate 180 degrees (`ROTATE_180`).
+    Rotate180 = 1,
+    /// Rotate 90 degrees counter-clockwise (`ROTATE_90_COUNTERCLOCKWISE`).
+    Rotate90CounterClockwise = 2,
+}
+
+impl RotateCode {
+    /// Return the OpenCV-compatible integer code.
+    #[inline]
+    pub const fn as_i32(self) -> i32 {
+        self as i32
+    }
+}
+
+impl From<RotateCode> for i32 {
+    #[inline]
+    fn from(v: RotateCode) -> i32 {
+        v as i32
+    }
+}
+
+impl TryFrom<i32> for RotateCode {
+    type Error = i32;
+
+    fn try_from(v: i32) -> Result<Self, Self::Error> {
+        match v {
+            0 => Ok(RotateCode::Rotate90Clockwise),
+            1 => Ok(RotateCode::Rotate180),
+            2 => Ok(RotateCode::Rotate90CounterClockwise),
+            other => Err(other),
+        }
+    }
 }
 
 /// Transpose the matrix (swap rows and columns), preserving channels.
