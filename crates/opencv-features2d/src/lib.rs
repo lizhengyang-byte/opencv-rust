@@ -11,13 +11,20 @@
 //! * rotated BRIEF (rBRIEF) binary descriptors: a smoothed square window is
 //!   sampled by a deterministic fixed 256-pair pattern, rotated by the negated
 //!   keypoint orientation, yielding a 32-byte (256-bit) descriptor per keypoint;
-//! * brute-force Hamming matching with Lowe's ratio test.
+//! * brute-force Hamming matching with Lowe's ratio test;
+//! * a [`BFMatcher`] implementing the [`DescriptorMatcher`] trait (k-nearest
+//!   and best-match search, optional cross-checking);
+//! * [`draw_matches`] and [`draw_keypoints`] visualization helpers for grayscale
+//!   images.
+//!
+//! **SIFT note:** a SIFT feature detector and descriptor extractor is not yet
+//! available in this crate; only the ORB-style pipeline above is implemented.
 //!
 //! **Single-scale note:** this implementation processes one image level.
 //! [`OrbParams::scale_factor`] and [`OrbParams::n_levels`] are kept for API
 //! compatibility with OpenCV's `ORB` but do not build an image pyramid.
 
-use opencv_core::{CvError, CvResult, ErrorCode, Mat, Point2f};
+use opencv_core::{CvError, CvResult, ErrorCode, Mat, NormType, Point2f, ScalarVal};
 
 /// Number of bits per BRIEF descriptor (256 bits = 32 bytes).
 const DESCRIPTOR_BITS: usize = 256;
@@ -80,14 +87,18 @@ pub struct KeyPoint {
     pub class_id: i32,
 }
 
-/// A one-to-one feature match between two descriptor sets.
+/// A one-to-one feature match between two descriptor sets, mirroring
+/// OpenCV's `cv::DMatch`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DMatch {
-    /// Index into the query descriptor set.
-    pub query_idx: usize,
-    /// Index into the train descriptor set.
-    pub train_idx: usize,
-    /// Hamming distance between the two descriptors.
+    /// Index into the query descriptor set; `-1` when unavailable.
+    pub query_idx: i32,
+    /// Index into the train descriptor set; `-1` when unavailable.
+    pub train_idx: i32,
+    /// Index of the train image in a multi-image collection; `0` for a single
+    /// pair of images, `-1` when unset.
+    pub img_idx: i32,
+    /// Distance between the two descriptors (Hamming or norm value).
     pub distance: f32,
 }
 
@@ -313,7 +324,7 @@ pub fn detect(src: &Mat<u8>, params: &OrbParams) -> Vec<KeyPoint> {
 /// LCG. The pattern is identical across runs and processes.
 ///
 /// Returns `256` pairs of offsets `((dx1, dy1), (dx2, dy2))` sampled within
-/// `±half` of the window center.
+/// `\u00b1half` of the window center.
 fn brief_pairs(patch_size: usize) -> Vec<((f32, f32), (f32, f32))> {
     let half = (patch_size / 2).max(1) as f32;
     const LCG_MULT: u32 = 1664525;
@@ -511,14 +522,434 @@ pub fn match_features(desc1: &[Vec<u8>], desc2: &[Vec<u8>], max_ratio: f32) -> V
         let accepted = second == u32::MAX || (best as f32) <= max_ratio * (second as f32);
         if accepted {
             matches.push(DMatch {
-                query_idx,
-                train_idx: best_idx,
+                query_idx: query_idx as i32,
+                train_idx: best_idx as i32,
+                img_idx: -1,
                 distance: best as f32,
             });
         }
     }
 
     matches
+}
+
+// ---------------------------------------------------------------------------
+// Descriptor matcher interface
+// ---------------------------------------------------------------------------
+
+/// Abstract descriptor matcher, mirroring OpenCV's `cv::DescriptorMatcher`.
+///
+/// Descriptors are passed as single-channel [`Mat<u8>`] matrices with one
+/// descriptor per row: `rows` is the number of descriptors and `cols` is the
+/// descriptor length.
+pub trait DescriptorMatcher {
+    /// For every query descriptor, return up to `k` nearest train descriptors,
+    /// sorted by ascending distance.
+    ///
+    /// The outer vector has one inner vector per query row; an inner vector is
+    /// shorter than `k` when fewer train descriptors are available.
+    fn knn_match(
+        &self,
+        query: &Mat<u8>,
+        train: &Mat<u8>,
+        k: usize,
+    ) -> CvResult<Vec<Vec<DMatch>>>;
+
+    /// For every query descriptor, return the single nearest train descriptor.
+    fn match_(&self, query: &Mat<u8>, train: &Mat<u8>) -> CvResult<Vec<DMatch>>;
+}
+
+/// Brute-force descriptor matcher, mirroring OpenCV's `cv::BFMatcher`.
+///
+/// Computes the pairwise distance between every query and every train
+/// descriptor and keeps the nearest neighbors. The distance norm is configured
+/// at construction; binary ORB descriptors are normally matched with Hamming
+/// distance via [`hamming`], while float-style descriptors use an L1/L2 norm.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BFMatcher {
+    norm: NormType,
+    cross_check: bool,
+}
+
+impl BFMatcher {
+    /// Construct a brute-force matcher with the given distance norm and
+    /// cross-check flag.
+    ///
+    /// When `cross_check` is `true`, a match is kept only if the nearest-neighbor
+    /// relationship is mutual (the query is also the nearest train for its
+    /// matched train descriptor).
+    pub fn new(norm: NormType, cross_check: bool) -> Self {
+        Self { norm, cross_check }
+    }
+
+    /// Distance between two descriptor rows under the configured norm.
+    fn distance(&self, a: &[u8], b: &[u8]) -> f32 {
+        match self.norm {
+            NormType::L1 => a
+                .iter()
+                .zip(b)
+                .map(|(x, y)| x.abs_diff(*y) as f32)
+                .sum::<f32>(),
+            NormType::L2 => {
+                let sum: f64 = a
+                    .iter()
+                    .zip(b)
+                    .map(|(x, y)| (x.abs_diff(*y) as f64).powi(2))
+                    .sum();
+                sum.sqrt() as f32
+            }
+            NormType::L2Sqr => a
+                .iter()
+                .zip(b)
+                .map(|(x, y)| (x.abs_diff(*y) as f64).powi(2))
+                .sum::<f64>() as f32,
+            NormType::Inf => a
+                .iter()
+                .zip(b)
+                .map(|(x, y)| x.abs_diff(*y) as f32)
+                .fold(0.0, f32::max),
+            NormType::MinMax => 0.0,
+        }
+    }
+
+    /// Distance matrix between all query and train rows.
+    fn pairwise(&self, query: &Mat<u8>, train: &Mat<u8>) -> Vec<Vec<f32>> {
+        let cols = query.cols();
+        let q = query.as_slice();
+        let t = train.as_slice();
+        (0..query.rows())
+            .map(|qi| {
+                let qrow = &q[qi * cols..(qi + 1) * cols];
+                (0..train.rows())
+                    .map(|ti| {
+                        let trow = &t[ti * cols..(ti + 1) * cols];
+                        self.distance(qrow, trow)
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+}
+
+impl Default for BFMatcher {
+    /// Default matcher: L2 norm, no cross-check.
+    fn default() -> Self {
+        Self::new(NormType::L2, false)
+    }
+}
+
+impl DescriptorMatcher for BFMatcher {
+    fn knn_match(
+        &self,
+        query: &Mat<u8>,
+        train: &Mat<u8>,
+        k: usize,
+    ) -> CvResult<Vec<Vec<DMatch>>> {
+        if query.channels() != 1 || train.channels() != 1 {
+            return Err(CvError::with_code(
+                ErrorCode::BadNumChannels,
+                "descriptor matrices must be single-channel",
+            ));
+        }
+        if query.cols() != train.cols() {
+            return Err(CvError::with_code(
+                ErrorCode::BadSize,
+                "query and train descriptors have different lengths",
+            ));
+        }
+        if train.rows() == 0 || k == 0 {
+            return Ok(vec![Vec::new(); query.rows()]);
+        }
+
+        let pairwise = self.pairwise(query, train);
+        let k = k.min(train.rows());
+
+        Ok(pairwise
+            .into_iter()
+            .enumerate()
+            .map(|(qi, dists)| {
+                let mut order: Vec<(usize, f32)> = dists
+                    .into_iter()
+                    .enumerate()
+                    .collect();
+                order.sort_by(|a, b| {
+                    a.1.partial_cmp(&b.1)
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                        .then(a.0.cmp(&b.0))
+                });
+                order
+                    .into_iter()
+                    .take(k)
+                    .map(|(ti, d)| DMatch {
+                        query_idx: qi as i32,
+                        train_idx: ti as i32,
+                        img_idx: 0,
+                        distance: d,
+                    })
+                    .collect()
+            })
+            .collect())
+    }
+
+    fn match_(&self, query: &Mat<u8>, train: &Mat<u8>) -> CvResult<Vec<DMatch>> {
+        if query.channels() != 1 || train.channels() != 1 {
+            return Err(CvError::with_code(
+                ErrorCode::BadNumChannels,
+                "descriptor matrices must be single-channel",
+            ));
+        }
+        if query.cols() != train.cols() {
+            return Err(CvError::with_code(
+                ErrorCode::BadSize,
+                "query and train descriptors have different lengths",
+            ));
+        }
+        if train.rows() == 0 {
+            return Ok(Vec::new());
+        }
+
+        let pairwise = self.pairwise(query, train);
+
+        // Nearest train index for every query.
+        let query_best: Vec<(usize, usize, f32)> = pairwise
+            .iter()
+            .enumerate()
+            .map(|(qi, dists)| {
+                let (ti, d) = dists
+                    .iter()
+                    .enumerate()
+                    .fold((0usize, f32::INFINITY), |acc, (ti, d)| {
+                        if *d < acc.1 {
+                            (ti, *d)
+                        } else {
+                            acc
+                        }
+                    });
+                (qi, ti, d)
+            })
+            .collect();
+
+        if !self.cross_check {
+            return Ok(query_best
+                .into_iter()
+                .map(|(qi, ti, d)| DMatch {
+                    query_idx: qi as i32,
+                    train_idx: ti as i32,
+                    img_idx: 0,
+                    distance: d,
+                })
+                .collect());
+        }
+
+        // Nearest query index for every train (for the mutual check).
+        let train_best: Vec<usize> = (0..train.rows())
+            .map(|ti| {
+                pairwise
+                    .iter()
+                    .enumerate()
+                    .fold((0usize, f32::INFINITY), |acc, (qi, dists)| {
+                        let d = dists[ti];
+                        if d < acc.1 {
+                            (qi, d)
+                        } else {
+                            acc
+                        }
+                    })
+                    .0
+            })
+            .collect();
+
+        Ok(query_best
+            .into_iter()
+            .filter(|(qi, ti, _)| train_best[*ti] == *qi)
+            .map(|(qi, ti, d)| DMatch {
+                query_idx: qi as i32,
+                train_idx: ti as i32,
+                img_idx: 0,
+                distance: d,
+            })
+            .collect())
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Keypoint and match visualization
+// ---------------------------------------------------------------------------
+
+/// Draw a filled disk of the given radius at `(cx, cy)` on a grayscale matrix.
+fn draw_disk(out: &mut Mat<u8>, cx: i32, cy: i32, radius: i32, color: u8) {
+    for dy in -radius..=radius {
+        for dx in -radius..=radius {
+            if dx * dx + dy * dy <= radius * radius {
+                let _ = out.try_set((cy + dy) as usize, (cx + dx) as usize, 0, color);
+            }
+        }
+    }
+}
+
+/// Draw a line between two integer points with a simple DDA rasterizer.
+fn draw_line(out: &mut Mat<u8>, x1: i32, y1: i32, x2: i32, y2: i32, color: u8) {
+    let dx = x2 - x1;
+    let dy = y2 - y1;
+    let steps = dx.abs().max(dy.abs()).max(1) as usize;
+    for i in 0..=steps {
+        let t = i as f32 / steps as f32;
+        let x = (x1 as f32 + dx as f32 * t).round() as i32;
+        let y = (y1 as f32 + dy as f32 * t).round() as i32;
+        let _ = out.try_set(y as usize, x as usize, 0, color);
+    }
+}
+
+/// Copy a single-channel source image into a region of `out`, top-aligned.
+fn copy_region(src: &Mat<u8>, out: &mut Mat<u8>, col_offset: usize) {
+    let h = src.rows().min(out.rows());
+    let w = src.cols().min(out.cols().saturating_sub(col_offset));
+    for r in 0..h {
+        for c in 0..w {
+            let v = src.at(r, c, 0);
+            let _ = out.try_set(r, col_offset + c, 0, v);
+        }
+    }
+}
+
+/// Draw matches between two images, porting the behavior of OpenCV's
+/// `cv::drawMatches`.
+///
+/// The two grayscale images are concatenated horizontally: `img1` occupies the
+/// left half, `img2` the right half. Every matched keypoint is marked with a
+/// small disk and connected to its counterpart by a line; the train keypoint
+/// coordinates are shifted right by the width of `img1`.
+///
+/// `out` must already be allocated with size `max(rows1, rows2) x (cols1 +
+/// cols2)` and a single channel.
+pub fn draw_matches(
+    img1: &Mat<u8>,
+    kp1: &[KeyPoint],
+    img2: &Mat<u8>,
+    kp2: &[KeyPoint],
+    matches: &[DMatch],
+    out: &mut Mat<u8>,
+) -> CvResult<()> {
+    if img1.channels() != 1 || img2.channels() != 1 || out.channels() != 1 {
+        return Err(CvError::with_code(
+            ErrorCode::BadNumChannels,
+            "draw_matches requires single-channel u8 images",
+        ));
+    }
+    let rows = img1.rows().max(img2.rows());
+    let cols = img1.cols() + img2.cols();
+    if out.rows() != rows || out.cols() != cols {
+        return Err(CvError::with_code(
+            ErrorCode::BadSize,
+            format!(
+                "out must be {} x {} (got {} x {})",
+                rows,
+                cols,
+                out.rows(),
+                out.cols()
+            ),
+        ));
+    }
+
+    out.set_to(255);
+    copy_region(img1, out, 0);
+    copy_region(img2, out, img1.cols());
+
+    let line_color = 0u8;
+    let kp_color = 64u8;
+
+    // Mark matched keypoints on both sides.
+    for m in matches {
+        let q = kp1.get(m.query_idx as usize);
+        let t = kp2.get(m.train_idx as usize);
+        if let Some(q) = q {
+            draw_disk(out, q.pt.x.round() as i32, q.pt.y.round() as i32, 2, kp_color);
+        }
+        if let Some(t) = t {
+            draw_disk(
+                out,
+                t.pt.x.round() as i32 + img1.cols() as i32,
+                t.pt.y.round() as i32,
+                2,
+                kp_color,
+            );
+        }
+        if let (Some(q), Some(t)) = (q, t) {
+            draw_line(
+                out,
+                q.pt.x.round() as i32,
+                q.pt.y.round() as i32,
+                t.pt.x.round() as i32 + img1.cols() as i32,
+                t.pt.y.round() as i32,
+                line_color,
+            );
+        }
+    }
+
+    // Mark unmatched keypoints on the query side.
+    let matched_query: std::collections::HashSet<i32> =
+        matches.iter().map(|m| m.query_idx).collect();
+    for (i, kp) in kp1.iter().enumerate() {
+        if !matched_query.contains(&(i as i32)) {
+            draw_disk(out, kp.pt.x.round() as i32, kp.pt.y.round() as i32, 2, kp_color);
+        }
+    }
+    let matched_train: std::collections::HashSet<i32> =
+        matches.iter().map(|m| m.train_idx).collect();
+    for (i, kp) in kp2.iter().enumerate() {
+        if !matched_train.contains(&(i as i32)) {
+            draw_disk(
+                out,
+                kp.pt.x.round() as i32 + img1.cols() as i32,
+                kp.pt.y.round() as i32,
+                2,
+                kp_color,
+            );
+        }
+    }
+
+    Ok(())
+}
+
+/// Draw keypoints on a grayscale image, porting the behavior of OpenCV's
+/// `cv::drawKeypoints`.
+///
+/// The source image is copied into `out`; every keypoint is marked with a
+/// small disk of the given color (first scalar component). `out` must already
+/// be allocated with the same size and a single channel as `img`.
+pub fn draw_keypoints(
+    img: &Mat<u8>,
+    kp: &[KeyPoint],
+    out: &mut Mat<u8>,
+    color: ScalarVal,
+) -> CvResult<()> {
+    if img.channels() != 1 || out.channels() != 1 {
+        return Err(CvError::with_code(
+            ErrorCode::BadNumChannels,
+            "draw_keypoints requires single-channel u8 images",
+        ));
+    }
+    if out.rows() != img.rows() || out.cols() != img.cols() {
+        return Err(CvError::with_code(
+            ErrorCode::BadSize,
+            format!(
+                "out must be {} x {} (got {} x {})",
+                img.rows(),
+                img.cols(),
+                out.rows(),
+                out.cols()
+            ),
+        ));
+    }
+
+    copy_region(img, out, 0);
+    let disk_color = color.v[0].round().clamp(0.0, 255.0) as u8;
+    for k in kp {
+        let radius = (k.size * 0.15).round().clamp(2.0, 6.0) as i32;
+        draw_disk(out, k.pt.x.round() as i32, k.pt.y.round() as i32, radius, disk_color);
+    }
+
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------
@@ -619,5 +1050,138 @@ mod tests {
         let first = compute(&img, &keypoints, &params).unwrap();
         let second = compute(&img, &keypoints, &params).unwrap();
         assert_eq!(first, second);
+    }
+
+    /// Build a single-channel descriptor Mat with one descriptor per row.
+    fn desc_mat(descs: &[Vec<u8>]) -> Mat<u8> {
+        let rows = descs.len();
+        let cols = descs.first().map(|d| d.len()).unwrap_or(0);
+        let mut data = Vec::with_capacity(rows * cols);
+        for d in descs {
+            data.extend_from_slice(d);
+        }
+        Mat::from_slice(rows, cols, 1, data).unwrap()
+    }
+
+    #[test]
+    fn bf_matcher_self_match_zero_distance() {
+        let descs: Vec<Vec<u8>> = (0..5)
+            .map(|i| {
+                let mut v = vec![0u8; 8];
+                v[0] = i as u8;
+                v[1] = (i * 37) as u8;
+                v
+            })
+            .collect();
+        let m = desc_mat(&descs);
+        let matcher = BFMatcher::default();
+
+        let matches = matcher.match_(&m, &m).unwrap();
+        assert_eq!(matches.len(), descs.len());
+        for mm in &matches {
+            assert_eq!(mm.train_idx, mm.query_idx);
+            assert_eq!(mm.distance, 0.0);
+            assert_eq!(mm.img_idx, 0);
+        }
+    }
+
+    #[test]
+    fn knn_match_returns_k_sorted_by_distance() {
+        let descs: Vec<Vec<u8>> = (0..4)
+            .map(|i| {
+                let mut v = vec![0u8; 8];
+                v[0] = i as u8;
+                v
+            })
+            .collect();
+        let m = desc_mat(&descs);
+        let matcher = BFMatcher::default();
+
+        let knn = matcher.knn_match(&m, &m, 2).unwrap();
+        assert_eq!(knn.len(), descs.len());
+        for group in &knn {
+            assert_eq!(group.len(), 2);
+            assert!(group[0].distance <= group[1].distance);
+        }
+    }
+
+    #[test]
+    fn bf_matcher_cross_check_keeps_mutual_matches() {
+        // Distinct descriptors: self-match is always mutual.
+        let descs: Vec<Vec<u8>> = (0..3)
+            .map(|i| {
+                let mut v = vec![0u8; 8];
+                v[0] = (i * 10) as u8;
+                v
+            })
+            .collect();
+        let m = desc_mat(&descs);
+        let matcher = BFMatcher::new(NormType::L2, true);
+
+        let matches = matcher.match_(&m, &m).unwrap();
+        assert_eq!(matches.len(), descs.len());
+        for mm in &matches {
+            assert_eq!(mm.train_idx, mm.query_idx);
+        }
+    }
+
+    #[test]
+    fn draw_matches_concatenates_and_paints_line() {
+        let img1 = Mat::<u8>::from_value(20, 20, 1, 255);
+        let img2 = Mat::<u8>::from_value(20, 20, 1, 255);
+        let kp1 = vec![KeyPoint {
+            pt: Point2f::new(5.0, 5.0),
+            size: 10.0,
+            angle: -1.0,
+            response: 1.0,
+            octave: 0,
+            class_id: -1,
+        }];
+        let kp2 = vec![KeyPoint {
+            pt: Point2f::new(10.0, 10.0),
+            ..kp1[0]
+        }];
+        let matches = vec![DMatch {
+            query_idx: 0,
+            train_idx: 0,
+            img_idx: -1,
+            distance: 0.0,
+        }];
+        let mut out = Mat::<u8>::zeros(20, 40, 1);
+
+        draw_matches(&img1, &kp1, &img2, &kp2, &matches, &mut out).unwrap();
+        assert_eq!(out.rows(), 20);
+        assert_eq!(out.cols(), 40);
+
+        // The line runs from (5, 5) to (30, 10); its midpoint must be painted.
+        let painted = (15..=20).any(|x| (5..=10).any(|y| out.at(y, x, 0) == 0));
+        assert!(painted, "expected a painted match line in the output");
+    }
+
+    #[test]
+    fn draw_matches_rejects_wrong_output_size() {
+        let img1 = Mat::<u8>::zeros(20, 20, 1);
+        let img2 = Mat::<u8>::zeros(20, 20, 1);
+        let mut out = Mat::<u8>::zeros(20, 20, 1);
+        let result = draw_matches(&img1, &[], &img2, &[], &[], &mut out);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn draw_keypoints_paints_requested_color() {
+        let img = Mat::<u8>::from_value(15, 15, 1, 255);
+        let kp = vec![KeyPoint {
+            pt: Point2f::new(7.0, 7.0),
+            size: 8.0,
+            angle: -1.0,
+            response: 1.0,
+            octave: 0,
+            class_id: -1,
+        }];
+        let mut out = Mat::<u8>::zeros(15, 15, 1);
+        let color = ScalarVal::from_f64(128.0);
+
+        draw_keypoints(&img, &kp, &mut out, color).unwrap();
+        assert_eq!(out.at(7, 7, 0), 128);
     }
 }
