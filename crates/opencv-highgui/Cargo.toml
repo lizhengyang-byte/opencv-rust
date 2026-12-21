@@ -1,0 +1,17 @@
+[package]
+name = "opencv-highgui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Headless pure-Rust OpenCV-style highgui module: in-memory window and trackbar registry, keyboard polling, frame storage"
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+opencv-core.workspace = true
+opencv-imgcodecs.workspace = true
+
+[lints]
+workspace = true
