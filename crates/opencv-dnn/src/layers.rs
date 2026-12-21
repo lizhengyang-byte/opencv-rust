@@ -4,13 +4,13 @@
 //! same forward contract as OpenCV's internal layer interface. The supported
 //! layers are:
 //!
-//! * [`ConvolutionLayer`] \u2014 2-D convolution via im2col + GEMM, optional bias
-//! * [`ReLULayer`] \u2014 ReLU (optionally leaky via a negative slope)
-//! * [`PoolingLayer`] \u2014 max / average pooling
-//! * [`FullyConnectedLayer`] \u2014 dense linear layer
-//! * [`SoftmaxLayer`] \u2014 per-sample softmax
-//! * [`BatchNormLayer`] \u2014 spatial batch normalization
-//! * [`FlattenLayer`] \u2014 flatten NCHW to `(N, C*H*W, 1, 1)`
+//! * [`ConvolutionLayer`] — 2-D convolution via im2col + GEMM, optional bias
+//! * [`ReLULayer`] — ReLU (optionally leaky via a negative slope)
+//! * [`PoolingLayer`] — max / average pooling
+//! * [`FullyConnectedLayer`] — dense linear layer
+//! * [`SoftmaxLayer`] — per-sample softmax
+//! * [`BatchNormLayer`] — spatial batch normalization
+//! * [`FlattenLayer`] — flatten NCHW to `(N, C*H*W, 1, 1)`
 
 use opencv_core::{CvError, CvResult, ErrorCode, Mat};
 
