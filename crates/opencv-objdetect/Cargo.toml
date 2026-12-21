@@ -1,0 +1,17 @@
+[package]
+name = "opencv-objdetect"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Pure-Rust OpenCV-style objdetect module: HOG descriptors, cascade Haar detectors, rectangle grouping and a limited QR code detector"
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+opencv-core.workspace = true
+opencv-imgproc.workspace = true
+
+[lints]
+workspace = true
