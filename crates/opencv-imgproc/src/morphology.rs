@@ -4,15 +4,48 @@
 use opencv_core::{BorderType, CvError, CvResult, ErrorCode, Mat, Point, Size};
 
 /// Shape of a morphological structuring element, matching `cv::MorphShapes`.
+/// Structuring element shape, matching `cv::MorphShapes`.
+///
+/// Discriminants are bit-for-bit identical: `MORPH_RECT = 0`, `MORPH_CROSS = 1`,
+/// `MORPH_ELLIPSE = 2`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[repr(i32)]
 pub enum MorphShape {
-    /// Rectangular kernel: every pixel is foreground.
+    /// Rectangular kernel (`MORPH_RECT`).
     #[default]
-    Rect,
-    /// Cross-shaped (plus) kernel: the center row and center column.
-    Cross,
-    /// Filled-ellipse kernel: pixels inside the ellipse centered on the kernel.
-    Ellipse,
+    Rect = 0,
+    /// Cross-shaped (plus) kernel (`MORPH_CROSS`).
+    Cross = 1,
+    /// Filled-ellipse kernel (`MORPH_ELLIPSE`).
+    Ellipse = 2,
+}
+
+impl MorphShape {
+    /// Return the OpenCV-compatible integer code.
+    #[inline]
+    pub const fn as_i32(self) -> i32 {
+        self as i32
+    }
+}
+
+impl From<MorphShape> for i32 {
+    #[inline]
+    fn from(v: MorphShape) -> i32 {
+        v as i32
+    }
+}
+
+impl TryFrom<i32> for MorphShape {
+    type Error = i32;
+
+    fn try_from(v: i32) -> Result<Self, Self::Error> {
+        match v {
+            0 => Ok(MorphShape::Rect),
+            1 => Ok(MorphShape::Cross),
+            2 => Ok(MorphShape::Ellipse),
+            other => Err(other),
+        }
+    }
 }
 
 /// Build a binary structuring element (`1` = foreground, `0` = background).
@@ -197,23 +230,61 @@ pub fn dilate(
 }
 
 /// Compound morphological operation, matching `cv::MorphTypes`.
+/// Morphological operation, matching `cv::MorphTypes`.
+///
+/// Discriminants are bit-for-bit identical: `MORPH_ERODE = 0`, `MORPH_DILATE = 1`,
+/// `MORPH_OPEN = 2`, `MORPH_CLOSE = 3`, `MORPH_GRADIENT = 4`, `MORPH_TOPHAT = 5`,
+/// `MORPH_BLACKHAT = 6`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[repr(i32)]
 pub enum MorphOp {
-    /// Erosion.
-    Erode,
-    /// Dilation.
-    Dilate,
-    /// Opening: erosion followed by dilation.
+    /// Erosion (`MORPH_ERODE`).
+    Erode = 0,
+    /// Dilation (`MORPH_DILATE`).
+    Dilate = 1,
+    /// Opening (`MORPH_OPEN`).
     #[default]
-    Open,
-    /// Closing: dilation followed by erosion.
-    Close,
-    /// Morphological gradient: dilation minus erosion.
-    Gradient,
-    /// Top-hat: source minus opening.
-    Tophat,
-    /// Black-hat: closing minus source.
-    Blackhat,
+    Open = 2,
+    /// Closing (`MORPH_CLOSE`).
+    Close = 3,
+    /// Morphological gradient (`MORPH_GRADIENT`).
+    Gradient = 4,
+    /// Top-hat (`MORPH_TOPHAT`).
+    Tophat = 5,
+    /// Black-hat (`MORPH_BLACKHAT`).
+    Blackhat = 6,
+}
+
+impl MorphOp {
+    /// Return the OpenCV-compatible integer code.
+    #[inline]
+    pub const fn as_i32(self) -> i32 {
+        self as i32
+    }
+}
+
+impl From<MorphOp> for i32 {
+    #[inline]
+    fn from(v: MorphOp) -> i32 {
+        v as i32
+    }
+}
+
+impl TryFrom<i32> for MorphOp {
+    type Error = i32;
+
+    fn try_from(v: i32) -> Result<Self, Self::Error> {
+        match v {
+            0 => Ok(MorphOp::Erode),
+            1 => Ok(MorphOp::Dilate),
+            2 => Ok(MorphOp::Open),
+            3 => Ok(MorphOp::Close),
+            4 => Ok(MorphOp::Gradient),
+            5 => Ok(MorphOp::Tophat),
+            6 => Ok(MorphOp::Blackhat),
+            other => Err(other),
+        }
+    }
 }
 
 /// Apply a compound morphological operation to an image.

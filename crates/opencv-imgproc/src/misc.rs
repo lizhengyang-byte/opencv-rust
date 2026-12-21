@@ -6,20 +6,57 @@ use opencv_core::{CvError, CvResult, ErrorCode, Mat, Point, Rect, Scalar};
 use std::collections::VecDeque;
 
 /// Template matching method, matching `cv::TemplateMatchModes`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Template matching method, matching `cv::TemplateMatchModes`.
+///
+/// Discriminants are bit-for-bit identical: `TM_SQDIFF = 0`, `TM_SQDIFF_NORMED = 1`,
+/// `TM_CCORR = 2`, `TM_CCORR_NORMED = 3`, `TM_CCOEFF = 4`, `TM_CCOEFF_NORMED = 5`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[repr(i32)]
 pub enum TemplateMatchMethod {
-    /// Squared difference: `sum(T - I)^2`. Lower is better.
-    SqDiff,
-    /// Normalized squared difference. Lower is better.
-    SqDiffNormed,
-    /// Cross-correlation: `sum(T * I)`. Higher is better.
-    Ccorr,
-    /// Normalized cross-correlation. Higher is better.
-    CcorrNormed,
-    /// Cross-correlation coefficient (zero-mean). Higher is better.
-    Ccoeff,
-    /// Normalized cross-correlation coefficient. Higher is better.
-    CcoeffNormed,
+    /// Squared difference (`TM_SQDIFF`). Lower is better.
+    #[default]
+    SqDiff = 0,
+    /// Normalized squared difference (`TM_SQDIFF_NORMED`). Lower is better.
+    SqDiffNormed = 1,
+    /// Cross-correlation (`TM_CCORR`). Higher is better.
+    Ccorr = 2,
+    /// Normalized cross-correlation (`TM_CCORR_NORMED`). Higher is better.
+    CcorrNormed = 3,
+    /// Cross-correlation coefficient (`TM_CCOEFF`). Higher is better.
+    Ccoeff = 4,
+    /// Normalized cross-correlation coefficient (`TM_CCOEFF_NORMED`). Higher is better.
+    CcoeffNormed = 5,
+}
+
+impl TemplateMatchMethod {
+    /// Return the OpenCV-compatible integer code.
+    #[inline]
+    pub const fn as_i32(self) -> i32 {
+        self as i32
+    }
+}
+
+impl From<TemplateMatchMethod> for i32 {
+    #[inline]
+    fn from(v: TemplateMatchMethod) -> i32 {
+        v as i32
+    }
+}
+
+impl TryFrom<i32> for TemplateMatchMethod {
+    type Error = i32;
+
+    fn try_from(v: i32) -> Result<Self, Self::Error> {
+        match v {
+            0 => Ok(TemplateMatchMethod::SqDiff),
+            1 => Ok(TemplateMatchMethod::SqDiffNormed),
+            2 => Ok(TemplateMatchMethod::Ccorr),
+            3 => Ok(TemplateMatchMethod::CcorrNormed),
+            4 => Ok(TemplateMatchMethod::Ccoeff),
+            5 => Ok(TemplateMatchMethod::CcoeffNormed),
+            other => Err(other),
+        }
+    }
 }
 
 /// Match a template over an image using one of the six OpenCV methods.
