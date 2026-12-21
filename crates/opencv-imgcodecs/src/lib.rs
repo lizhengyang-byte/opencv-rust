@@ -4,9 +4,9 @@
 //! the `image` crate.
 //!
 //! This module mirrors the OpenCV high-level I/O API:
-//! * [`imread`] / [`imdecode`] — load an image from a file or from memory
-//! * [`imwrite`] / [`imencode`] — save an image to a file or to an in-memory buffer
-//! * [`ImreadModes`] — channel selection applied on load
+//! * [`imread`] / [`imdecode`] \u2014 load an image from a file or from memory
+//! * [`imwrite`] / [`imencode`] \u2014 save an image to a file or to an in-memory buffer
+//! * [`ImreadModes`] \u2014 channel selection applied on load
 //!
 //! Color images follow the OpenCV BGR convention: channel 0 holds blue,
 //! channel 1 green, channel 2 red. The RGB/BGR swap happens at the boundary
@@ -19,15 +19,71 @@ use std::io::Cursor;
 
 /// Channel policy applied when an image is loaded, mirroring OpenCV's
 /// `cv::ImreadModes`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+///
+/// Discriminants are bit-for-bit identical: `IMREAD_UNCHANGED = -1`,
+/// `IMREAD_GRAYSCALE = 0`, `IMREAD_COLOR = 1`. The bit flags (`IMREAD_ANYDEPTH`,
+/// `IMREAD_ANYCOLOR`, `IMREAD_IGNORE_ORIENTATION`, ...) are exposed as the
+/// constants [`IMREAD_ANYDEPTH`], [`IMREAD_ANYCOLOR`] and [`IMREAD_IGNORE_ORIENTATION`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(i32)]
 pub enum ImreadModes {
-    /// Preserve the channel count stored in the source file: single-channel
-    /// gray, two-channel gray+alpha, three-channel BGR, or four-channel BGRA.
-    Unchanged,
-    /// Load as a single-channel grayscale image.
-    Grayscale,
-    /// Load as a three-channel BGR image; any alpha channel is discarded.
-    Color,
+    /// `IMREAD_UNCHANGED`: preserve the channel count stored in the source file.
+    Unchanged = -1,
+    /// `IMREAD_GRAYSCALE`: load as a single-channel grayscale image.
+    Grayscale = 0,
+    /// `IMREAD_COLOR`: load as a three-channel BGR image; any alpha channel is discarded.
+    Color = 1,
+}
+
+/// `IMREAD_ANYDEPTH`: return a 16/32-bit image when the input has that depth.
+pub const IMREAD_ANYDEPTH: i32 = 2;
+/// `IMREAD_ANYCOLOR`: read in any possible color format.
+pub const IMREAD_ANYCOLOR: i32 = 4;
+/// `IMREAD_LOAD_GDAL`: use the GDAL driver for loading.
+pub const IMREAD_LOAD_GDAL: i32 = 8;
+/// `IMREAD_REDUCED_GRAYSCALE_2`: grayscale, reduced to 1/2 size.
+pub const IMREAD_REDUCED_GRAYSCALE_2: i32 = 16;
+/// `IMREAD_REDUCED_COLOR_2`: color, reduced to 1/2 size.
+pub const IMREAD_REDUCED_COLOR_2: i32 = 17;
+/// `IMREAD_REDUCED_GRAYSCALE_4`: grayscale, reduced to 1/4 size.
+pub const IMREAD_REDUCED_GRAYSCALE_4: i32 = 32;
+/// `IMREAD_REDUCED_COLOR_4`: color, reduced to 1/4 size.
+pub const IMREAD_REDUCED_COLOR_4: i32 = 33;
+/// `IMREAD_REDUCED_GRAYSCALE_8`: grayscale, reduced to 1/8 size.
+pub const IMREAD_REDUCED_GRAYSCALE_8: i32 = 64;
+/// `IMREAD_REDUCED_COLOR_8`: color, reduced to 1/8 size.
+pub const IMREAD_REDUCED_COLOR_8: i32 = 65;
+/// `IMREAD_IGNORE_ORIENTATION`: do not rotate according to the EXIF orientation.
+pub const IMREAD_IGNORE_ORIENTATION: i32 = 128;
+/// `IMREAD_COLOR_RGB`: load as three-channel RGB (instead of BGR).
+pub const IMREAD_COLOR_RGB: i32 = 256;
+
+impl ImreadModes {
+    /// Return the OpenCV-compatible integer code.
+    #[inline]
+    pub const fn as_i32(self) -> i32 {
+        self as i32
+    }
+}
+
+impl From<ImreadModes> for i32 {
+    #[inline]
+    fn from(v: ImreadModes) -> i32 {
+        v as i32
+    }
+}
+
+impl TryFrom<i32> for ImreadModes {
+    type Error = i32;
+
+    fn try_from(v: i32) -> Result<Self, Self::Error> {
+        match v {
+            -1 => Ok(ImreadModes::Unchanged),
+            0 => Ok(ImreadModes::Grayscale),
+            1 => Ok(ImreadModes::Color),
+            other => Err(other),
+        }
+    }
 }
 
 /// Read an image file from disk into a [`Mat<u8>`].
