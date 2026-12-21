@@ -104,6 +104,58 @@ impl Rect<i32> {
     }
 }
 
+/// Termination criteria for iterative algorithms, matching `cv::TermCriteria`.
+///
+/// The numeric type constants are bit-for-bit identical to OpenCV:
+/// `TermCriteria::COUNT = 1`, `TermCriteria::EPS = 2`.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct TermCriteria {
+    /// Combination of [`TermCriteria::COUNT`] and/or [`TermCriteria::EPS`].
+    pub type_: i32,
+    /// Maximum number of iterations / elements.
+    pub max_count: i32,
+    /// Desired accuracy.
+    pub epsilon: f64,
+}
+
+impl TermCriteria {
+    /// `cv::TermCriteria::COUNT`: stop after `max_count` iterations.
+    pub const COUNT: i32 = 1;
+    /// `cv::TermCriteria::EPS`: stop when the accuracy `epsilon` is reached.
+    pub const EPS: i32 = 2;
+
+    /// Stop after exactly `count` iterations.
+    pub const fn count(count: i32) -> Self {
+        Self {
+            type_: Self::COUNT,
+            max_count: count,
+            epsilon: 0.0,
+        }
+    }
+
+    /// Stop when the accuracy `epsilon` is reached, or after `count` iterations
+    /// (whichever comes first).
+    pub const fn eps(count: i32, epsilon: f64) -> Self {
+        Self {
+            type_: Self::COUNT | Self::EPS,
+            max_count: count,
+            epsilon,
+        }
+    }
+
+    /// Whether the iteration count is a stopping condition.
+    #[inline]
+    pub const fn is_count(&self) -> bool {
+        (self.type_ & Self::COUNT) != 0
+    }
+
+    /// Whether the accuracy is a stopping condition.
+    #[inline]
+    pub const fn is_eps(&self) -> bool {
+        (self.type_ & Self::EPS) != 0
+    }
+}
+
 /// A four-component scalar value (double precision), matching `cv::Scalar`.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct ScalarVal {
@@ -169,25 +221,102 @@ pub type Rect2i = Rect<i32>;
 /// Alias for 32-bit float rectangles.
 pub type Rect2f = Rect<f32>;
 
-/// Border extrapolation mode, matching `cv::BorderTypes`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum BorderType {
-    /// `abcdefgh|abcdefgh|...` — tiles the image.
-    Constant,
-    /// Repeats the edge pixel.
-    Replicate,
-    /// Reflects without repeating the edge pixel.
-    Reflect,
-    /// Wraps around.
-    Wrap,
-    /// Reflects with the edge pixel repeated (OpenCV's default).
-    #[default]
-    Reflect101,
-    /// Uses zeros outside the border, overriding the border value.
-    Transparent,
+/// A rotated rectangle, matching `cv::RotatedRect`.
+///
+/// The rectangle is described by its center, its unrotated size and the
+/// orientation angle in degrees (in the range `[0, 180)`).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct RotatedRect {
+    /// Center of the rectangle.
+    pub center: Point2f,
+    /// Size (width, height) before rotation.
+    pub size: Size2f,
+    /// Rotation angle in degrees.
+    pub angle: f32,
 }
 
+impl RotatedRect {
+    /// Construct a rotated rectangle.
+    pub const fn new(center: Point2f, size: Size2f, angle: f32) -> Self {
+        Self { center, size, angle }
+    }
+
+    /// The four corner points of the rectangle, in cyclic order.
+    ///
+    /// Mirrors `cv::RotatedRect::points`.
+    pub fn points(&self) -> [Point2f; 4] {
+        let half_w = self.size.width * 0.5;
+        let half_h = self.size.height * 0.5;
+        let rad = self.angle.to_radians();
+        let cos = rad.cos();
+        let sin = rad.sin();
+
+        let corners = [
+            (-half_w, -half_h),
+            (half_w, -half_h),
+            (half_w, half_h),
+            (-half_w, half_h),
+        ];
+
+        corners.map(|(x, y)| {
+            let rx = x * cos - y * sin;
+            let ry = x * sin + y * cos;
+            Point2f::new(self.center.x + rx, self.center.y + ry)
+        })
+    }
+
+    /// The axis-aligned bounding rectangle, matching `cv::RotatedRect::boundingRect`.
+    pub fn bounding_rect(&self) -> Rect<i32> {
+        let pts = self.points();
+        let xs: Vec<f32> = pts.iter().map(|p| p.x).collect();
+        let ys: Vec<f32> = pts.iter().map(|p| p.y).collect();
+        let xmin = xs.iter().cloned().fold(f32::INFINITY, f32::min);
+        let xmax = xs.iter().cloned().fold(f32::NEG_INFINITY, f32::max);
+        let ymin = ys.iter().cloned().fold(f32::INFINITY, f32::min);
+        let ymax = ys.iter().cloned().fold(f32::NEG_INFINITY, f32::max);
+        Rect::new(
+            xmin.floor() as i32,
+            ymin.floor() as i32,
+            (xmax - xmin).ceil() as i32,
+            (ymax - ymin).ceil() as i32,
+        )
+    }
+}
+
+/// Border extrapolation mode, matching `cv::BorderTypes`.
+///
+/// The discriminants are bit-for-bit identical to OpenCV:
+/// `BORDER_CONSTANT = 0`, `BORDER_REPLICATE = 1`, `BORDER_REFLECT = 2`,
+/// `BORDER_WRAP = 3`, `BORDER_REFLECT_101 = 4`, `BORDER_TRANSPARENT = 5`.
+/// The `BORDER_ISOLATED = 16` flag is exposed as [`BORDER_ISOLATED`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[repr(i32)]
+pub enum BorderType {
+    /// `abcdefgh|abcdefgh|...` \u2014 tiles the image (`BORDER_CONSTANT`).
+    Constant = 0,
+    /// Repeats the edge pixel (`BORDER_REPLICATE`).
+    Replicate = 1,
+    /// Reflects without repeating the edge pixel (`BORDER_REFLECT`).
+    Reflect = 2,
+    /// Wraps around (`BORDER_WRAP`).
+    Wrap = 3,
+    /// Reflects with the edge pixel repeated, OpenCV's default (`BORDER_REFLECT_101`).
+    #[default]
+    Reflect101 = 4,
+    /// Uses zeros outside the border, overriding the border value (`BORDER_TRANSPARENT`).
+    Transparent = 5,
+}
+
+/// `BORDER_ISOLATED` flag: treat the border as if the region of interest is isolated.
+pub const BORDER_ISOLATED: i32 = 16;
+
 impl BorderType {
+    /// Return the OpenCV-compatible integer code.
+    #[inline]
+    pub const fn as_i32(self) -> i32 {
+        self as i32
+    }
+
     /// Reads a pixel at `(x, y)` applying this border policy to an image of
     /// the given size. Returns `None` only when the policy is `Transparent`
     /// and the coordinate is out of bounds.
@@ -250,19 +379,71 @@ fn reflect_index(i: i32, len: i32, include_edge: bool) -> i32 {
 }
 
 /// Interpolation methods for geometric transforms, matching `cv::InterpolationFlags`.
+///
+/// The discriminants are bit-for-bit identical to OpenCV:
+/// `INTER_NEAREST = 0`, `INTER_LINEAR = 1`, `INTER_CUBIC = 2`,
+/// `INTER_AREA = 3`, `INTER_LANCZOS4 = 4`. The additional interpolation and
+/// warp flags (`INTER_LINEAR_EXACT = 5`, `INTER_NEAREST_EXACT = 6`,
+/// `WARP_FILL_OUTLIERS = 8`, `WARP_INVERSE_MAP = 16`, `WARP_RELATIVE_MAP = 32`)
+/// are exposed as the constants [`INTER_LINEAR_EXACT`], [`INTER_NEAREST_EXACT`],
+/// [`WARP_FILL_OUTLIERS`], [`WARP_INVERSE_MAP`] and [`WARP_RELATIVE_MAP`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[repr(i32)]
 pub enum Interpolation {
-    /// Nearest neighbour.
-    Nearest,
-    /// Bilinear.
+    /// Nearest neighbour (`INTER_NEAREST`).
+    Nearest = 0,
+    /// Bilinear (`INTER_LINEAR`).
     #[default]
-    Linear,
-    /// Bicubic over a 4x4 neighbourhood.
-    Cubic,
-    /// Area (decimation) resampling.
-    Area,
-    /// Lanczos over an 8x8 neighbourhood.
-    Lanczos4,
+    Linear = 1,
+    /// Bicubic over a 4x4 neighbourhood (`INTER_CUBIC`).
+    Cubic = 2,
+    /// Area (decimation) resampling (`INTER_AREA`).
+    Area = 3,
+    /// Lanczos over an 8x8 neighbourhood (`INTER_LANCZOS4`).
+    Lanczos4 = 4,
+}
+
+/// `INTER_LINEAR_EXACT`: bit-exact bilinear interpolation.
+pub const INTER_LINEAR_EXACT: i32 = 5;
+/// `INTER_NEAREST_EXACT`: bit-exact nearest-neighbour interpolation.
+pub const INTER_NEAREST_EXACT: i32 = 6;
+/// `INTER_MAX`: one past the largest interpolation code.
+pub const INTER_MAX: i32 = 7;
+/// `WARP_FILL_OUTLIERS`: fill all destination pixels; outliers are zeroed.
+pub const WARP_FILL_OUTLIERS: i32 = 8;
+/// `WARP_INVERSE_MAP`: the transformation is the inverse mapping.
+pub const WARP_INVERSE_MAP: i32 = 16;
+/// `WARP_RELATIVE_MAP`: the map coordinates are relative to the source.
+pub const WARP_RELATIVE_MAP: i32 = 32;
+
+impl Interpolation {
+    /// Return the OpenCV-compatible integer code.
+    #[inline]
+    pub const fn as_i32(self) -> i32 {
+        self as i32
+    }
+}
+
+impl From<Interpolation> for i32 {
+    #[inline]
+    fn from(v: Interpolation) -> i32 {
+        v as i32
+    }
+}
+
+impl TryFrom<i32> for Interpolation {
+    type Error = i32;
+
+    fn try_from(v: i32) -> Result<Self, Self::Error> {
+        match v {
+            0 => Ok(Interpolation::Nearest),
+            1 => Ok(Interpolation::Linear),
+            2 => Ok(Interpolation::Cubic),
+            3 => Ok(Interpolation::Area),
+            4 => Ok(Interpolation::Lanczos4),
+            other => Err(other),
+        }
+    }
 }
 
 #[cfg(test)]

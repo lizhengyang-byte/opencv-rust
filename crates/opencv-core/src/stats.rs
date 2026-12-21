@@ -93,18 +93,63 @@ pub fn count_non_zero<T: Scalar>(m: &Mat<T>) -> usize {
 }
 
 /// Norm types supported by [`normalize`].
+///
+/// The discriminants are bit-for-bit identical to OpenCV's `cv::NormTypes`:
+/// `NORM_INF = 1`, `NORM_L1 = 2`, `NORM_L2 = 4`, `NORM_L2SQR = 5`, `NORM_MINMAX = 32`.
+/// The relative-scale flag `NORM_RELATIVE = 8` is not a base norm type and is
+/// exposed separately as [`NORM_RELATIVE`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(i32)]
 pub enum NormType {
-    /// `||x||_inf = max |x|`
-    Inf,
-    /// `||x||_1 = sum |x|`
-    L1,
-    /// `||x||_2 = sqrt(sum x^2)`
-    L2,
-    /// `||x||_2^2 = sum x^2`
-    L2Sqr,
-    /// Linearly map `[min, max]` to `[alpha, beta]`.
-    MinMax,
+    /// `||x||_inf = max |x|` (`NORM_INF`).
+    Inf = 1,
+    /// `||x||_1 = sum |x|` (`NORM_L1`).
+    L1 = 2,
+    /// `||x||_2 = sqrt(sum x^2)` (`NORM_L2`).
+    L2 = 4,
+    /// `||x||_2^2 = sum x^2` (`NORM_L2SQR`).
+    L2Sqr = 5,
+    /// Linearly map `[min, max]` to `[alpha, beta]` (`NORM_MINMAX`).
+    MinMax = 32,
+}
+
+/// `NORM_RELATIVE` flag: normalize with respect to the norm of the input.
+pub const NORM_RELATIVE: i32 = 8;
+/// `NORM_HAMMING`: Hamming distance over 8-bit rows.
+pub const NORM_HAMMING: i32 = 6;
+/// `NORM_HAMMING2`: Hamming distance computed over 2 bits at a time.
+pub const NORM_HAMMING2: i32 = 7;
+/// `NORM_TYPE_MASK`: mask isolating the base norm type.
+pub const NORM_TYPE_MASK: i32 = 7;
+
+impl NormType {
+    /// Return the OpenCV-compatible integer code.
+    #[inline]
+    pub const fn as_i32(self) -> i32 {
+        self as i32
+    }
+}
+
+impl From<NormType> for i32 {
+    #[inline]
+    fn from(v: NormType) -> i32 {
+        v as i32
+    }
+}
+
+impl TryFrom<i32> for NormType {
+    type Error = i32;
+
+    fn try_from(v: i32) -> Result<Self, Self::Error> {
+        match v {
+            1 => Ok(NormType::Inf),
+            2 => Ok(NormType::L1),
+            4 => Ok(NormType::L2),
+            5 => Ok(NormType::L2Sqr),
+            32 => Ok(NormType::MinMax),
+            other => Err(other),
+        }
+    }
 }
 
 /// Normalize a matrix to a given norm or range, returning an `f64` matrix.
@@ -155,16 +200,49 @@ pub fn normalize<T: Scalar>(m: &Mat<T>, norm_type: NormType, alpha: f64, beta: f
 }
 
 /// Reduction operators for [`reduce`].
+///
+/// The discriminants are bit-for-bit identical to OpenCV's `cv::ReduceTypes`:
+/// `REDUCE_SUM = 0`, `REDUCE_AVG = 1`, `REDUCE_MAX = 2`, `REDUCE_MIN = 3`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(i32)]
 pub enum ReduceOp {
-    /// Sum.
-    Sum,
-    /// Average.
-    Avg,
-    /// Maximum.
-    Max,
-    /// Minimum.
-    Min,
+    /// Sum (`REDUCE_SUM`).
+    Sum = 0,
+    /// Average (`REDUCE_AVG`).
+    Avg = 1,
+    /// Maximum (`REDUCE_MAX`).
+    Max = 2,
+    /// Minimum (`REDUCE_MIN`).
+    Min = 3,
+}
+
+impl ReduceOp {
+    /// Return the OpenCV-compatible integer code.
+    #[inline]
+    pub const fn as_i32(self) -> i32 {
+        self as i32
+    }
+}
+
+impl From<ReduceOp> for i32 {
+    #[inline]
+    fn from(v: ReduceOp) -> i32 {
+        v as i32
+    }
+}
+
+impl TryFrom<i32> for ReduceOp {
+    type Error = i32;
+
+    fn try_from(v: i32) -> Result<Self, Self::Error> {
+        match v {
+            0 => Ok(ReduceOp::Sum),
+            1 => Ok(ReduceOp::Avg),
+            2 => Ok(ReduceOp::Max),
+            3 => Ok(ReduceOp::Min),
+            other => Err(other),
+        }
+    }
 }
 
 /// Reduce a matrix along one dimension.
